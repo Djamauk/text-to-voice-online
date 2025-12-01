@@ -1,23 +1,16 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Slider } from "@/components/ui/slider";
 import { useToast } from "@/hooks/use-toast";
 import { Download, Mic2, Play, Loader2 } from "lucide-react";
 
-const voiceOptions = [
-  { id: "male-ar", label: "Male Voice", lang: "Arabic" },
-  { id: "female-ar", label: "Female Voice", lang: "Arabic" },
-  { id: "male-en", label: "Male Voice", lang: "English" },
-  { id: "female-en", label: "Female Voice", lang: "English" },
-  { id: "narrator", label: "Narrator Voice", lang: "Neutral" },
-];
-
 const emotionOptions = ["Calm", "Happy", "Dramatic", "Energetic", "Sad"];
 
 const Index = () => {
   const [text, setText] = useState("");
-  const [selectedVoice, setSelectedVoice] = useState(voiceOptions[0].id);
+  const [selectedVoice, setSelectedVoice] = useState<SpeechSynthesisVoice | null>(null);
+  const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [emotion, setEmotion] = useState("Calm");
   const [pitch, setPitch] = useState([1]);
   const [speed, setSpeed] = useState([1]);
@@ -25,6 +18,30 @@ const Index = () => {
   const [isGenerating, setIsGenerating] = useState(false);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const { toast } = useToast();
+
+  // Load available voices
+  useEffect(() => {
+    const loadVoices = () => {
+      const voices = window.speechSynthesis.getVoices();
+      // Prioritize Arabic voices and high-quality voices
+      const sortedVoices = voices.sort((a, b) => {
+        const aIsArabic = a.lang.startsWith('ar');
+        const bIsArabic = b.lang.startsWith('ar');
+        if (aIsArabic && !bIsArabic) return -1;
+        if (!aIsArabic && bIsArabic) return 1;
+        return 0;
+      });
+      setAvailableVoices(sortedVoices);
+      if (sortedVoices.length > 0 && !selectedVoice) {
+        // Try to select an Arabic voice by default
+        const arabicVoice = sortedVoices.find(v => v.lang.startsWith('ar'));
+        setSelectedVoice(arabicVoice || sortedVoices[0]);
+      }
+    };
+
+    loadVoices();
+    window.speechSynthesis.onvoiceschanged = loadVoices;
+  }, [selectedVoice]);
 
   const handleGenerate = async () => {
     if (!text.trim()) {
@@ -36,26 +53,92 @@ const Index = () => {
       return;
     }
 
+    if (!selectedVoice) {
+      toast({
+        title: "No voice available",
+        description: "Please wait for voices to load or check browser compatibility",
+        variant: "destructive",
+      });
+      return;
+    }
+
     setIsGenerating(true);
     
     try {
-      // TODO: Implement TTS API call
-      // For now, showing a placeholder
-      await new Promise(resolve => setTimeout(resolve, 2000));
-      
-      toast({
-        title: "Coming Soon!",
-        description: "Text-to-speech generation will be enabled once you add your ElevenLabs API key.",
-      });
+      // Create audio context for recording
+      const audioContext = new AudioContext();
+      const destination = audioContext.createMediaStreamDestination();
+      const recorder = new MediaRecorder(destination.stream);
+      const chunks: Blob[] = [];
+
+      recorder.ondataavailable = (e) => chunks.push(e.data);
+      recorder.onstop = () => {
+        const blob = new Blob(chunks, { type: 'audio/webm' });
+        const url = URL.createObjectURL(blob);
+        setAudioUrl(url);
+        setIsGenerating(false);
+        toast({
+          title: "Speech generated!",
+          description: "Your audio is ready to play and download.",
+        });
+      };
+
+      // Start recording
+      recorder.start();
+
+      // Create utterance
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.voice = selectedVoice;
+      utterance.pitch = pitch[0];
+      utterance.rate = speed[0];
+      utterance.volume = clarity[0];
+
+      // Apply emotion through pitch/rate adjustments
+      switch (emotion.toLowerCase()) {
+        case "happy":
+          utterance.pitch *= 1.2;
+          utterance.rate *= 1.1;
+          break;
+        case "dramatic":
+          utterance.pitch *= 0.9;
+          utterance.rate *= 0.9;
+          break;
+        case "energetic":
+          utterance.rate *= 1.3;
+          break;
+        case "sad":
+          utterance.pitch *= 0.8;
+          utterance.rate *= 0.8;
+          break;
+      }
+
+      utterance.onend = () => {
+        setTimeout(() => {
+          recorder.stop();
+          window.speechSynthesis.cancel();
+        }, 500);
+      };
+
+      utterance.onerror = (event) => {
+        recorder.stop();
+        setIsGenerating(false);
+        toast({
+          title: "Error",
+          description: "Failed to generate speech. Please try again.",
+          variant: "destructive",
+        });
+      };
+
+      // Speak
+      window.speechSynthesis.speak(utterance);
       
     } catch (error) {
+      setIsGenerating(false);
       toast({
-        title: "Generation Failed",
-        description: "There was an error generating speech. Please try again.",
+        title: "Error",
+        description: "Failed to generate speech. Please try again.",
         variant: "destructive",
       });
-    } finally {
-      setIsGenerating(false);
     }
   };
 
@@ -63,7 +146,7 @@ const Index = () => {
     if (audioUrl) {
       const a = document.createElement("a");
       a.href = audioUrl;
-      a.download = "speech.mp3";
+      a.download = "speech.webm";
       a.click();
     }
   };
@@ -108,22 +191,27 @@ Example: 'مرحباً بكم في تطبيق تحويل النص إلى كلا�
               <div className="w-8 h-8 rounded-full bg-primary/20 flex items-center justify-center text-primary font-bold">2</div>
               <h2 className="text-xl font-semibold text-foreground">Choose Voice</h2>
             </div>
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-              {voiceOptions.map((voice) => (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-64 overflow-y-auto">
+              {availableVoices.map((voice, index) => (
                 <button
-                  key={voice.id}
-                  onClick={() => setSelectedVoice(voice.id)}
+                  key={index}
+                  onClick={() => setSelectedVoice(voice)}
                   className={`p-4 rounded-lg border-2 transition-all duration-200 text-left ${
-                    selectedVoice === voice.id
+                    selectedVoice?.name === voice.name
                       ? "border-primary bg-primary/10 shadow-md"
                       : "border-border bg-secondary/50 hover:border-primary/50"
                   }`}
                 >
-                  <div className="font-medium text-foreground">{voice.label}</div>
-                  <div className="text-xs text-muted-foreground mt-1">{voice.lang}</div>
+                  <div className="font-medium text-foreground">{voice.name}</div>
+                  <div className="text-xs text-muted-foreground mt-1">
+                    {voice.lang} {voice.localService ? '(Local)' : '(Online)'}
+                  </div>
                 </button>
               ))}
             </div>
+            {availableVoices.length === 0 && (
+              <p className="text-sm text-muted-foreground">Loading voices...</p>
+            )}
           </section>
 
           {/* Step 3: Voice Settings */}
