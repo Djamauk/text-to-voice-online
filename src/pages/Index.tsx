@@ -65,15 +65,40 @@ const Index = () => {
     setIsGenerating(true);
     
     try {
+      // Determine the best supported audio format
+      const mimeTypes = [
+        'audio/webm;codecs=opus',
+        'audio/webm',
+        'audio/ogg;codecs=opus',
+        'audio/mp4'
+      ];
+      
+      let selectedMimeType = 'audio/webm';
+      let fileExtension = 'webm';
+      
+      for (const mimeType of mimeTypes) {
+        if (MediaRecorder.isTypeSupported(mimeType)) {
+          selectedMimeType = mimeType;
+          if (mimeType.includes('mp4')) {
+            fileExtension = 'mp4';
+          } else if (mimeType.includes('ogg')) {
+            fileExtension = 'ogg';
+          } else {
+            fileExtension = 'webm';
+          }
+          break;
+        }
+      }
+
       // Create audio context for recording
       const audioContext = new AudioContext();
       const destination = audioContext.createMediaStreamDestination();
-      const recorder = new MediaRecorder(destination.stream);
+      const recorder = new MediaRecorder(destination.stream, { mimeType: selectedMimeType });
       const chunks: Blob[] = [];
 
       recorder.ondataavailable = (e) => chunks.push(e.data);
       recorder.onstop = () => {
-        const blob = new Blob(chunks, { type: 'audio/webm' });
+        const blob = new Blob(chunks, { type: selectedMimeType });
         const url = URL.createObjectURL(blob);
         setAudioUrl(url);
         setIsGenerating(false);
@@ -89,6 +114,7 @@ const Index = () => {
       // Create utterance
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.voice = selectedVoice;
+      utterance.lang = selectedVoice.lang; // Ensure language is set
       utterance.pitch = pitch[0];
       utterance.rate = speed[0];
       utterance.volume = clarity[0];
@@ -146,7 +172,7 @@ const Index = () => {
     if (audioUrl) {
       const a = document.createElement("a");
       a.href = audioUrl;
-      a.download = "speech.webm";
+      a.download = `speech-${Date.now()}.mp3`;
       a.click();
     }
   };
