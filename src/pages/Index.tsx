@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Slider } from "@/components/ui/slider";
@@ -9,39 +9,16 @@ const emotionOptions = ["Calm", "Happy", "Dramatic", "Energetic", "Sad"];
 
 const Index = () => {
   const [text, setText] = useState("");
-  const [selectedVoice, setSelectedVoice] = useState<SpeechSynthesisVoice | null>(null);
-  const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [emotion, setEmotion] = useState("Calm");
   const [pitch, setPitch] = useState([1]);
   const [speed, setSpeed] = useState([1]);
   const [clarity, setClarity] = useState([1]);
   const [isGenerating, setIsGenerating] = useState(false);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
   const { toast } = useToast();
 
-  // Load available voices
-  useEffect(() => {
-    const loadVoices = () => {
-      const voices = window.speechSynthesis.getVoices();
-      // Prioritize Arabic voices and high-quality voices
-      const sortedVoices = voices.sort((a, b) => {
-        const aIsArabic = a.lang.startsWith('ar');
-        const bIsArabic = b.lang.startsWith('ar');
-        if (aIsArabic && !bIsArabic) return -1;
-        if (!aIsArabic && bIsArabic) return 1;
-        return 0;
-      });
-      setAvailableVoices(sortedVoices);
-      if (sortedVoices.length > 0 && !selectedVoice) {
-        // Try to select an Arabic voice by default
-        const arabicVoice = sortedVoices.find(v => v.lang.startsWith('ar'));
-        setSelectedVoice(arabicVoice || sortedVoices[0]);
-      }
-    };
-
-    loadVoices();
-    window.speechSynthesis.onvoiceschanged = loadVoices;
-  }, [selectedVoice]);
+  // Backend-powered multilingual TTS (no browser voice loading needed)
 
   const handleGenerate = async () => {
     if (!text.trim()) {
@@ -53,120 +30,66 @@ const Index = () => {
       return;
     }
 
-    if (!selectedVoice) {
-      toast({
-        title: "No voice available",
-        description: "Please wait for voices to load or check browser compatibility",
-        variant: "destructive",
-      });
-      return;
-    }
-
     setIsGenerating(true);
-    
+
     try {
-      // Determine the best supported audio format
-      const mimeTypes = [
-        'audio/webm;codecs=opus',
-        'audio/webm',
-        'audio/ogg;codecs=opus',
-        'audio/mp4'
-      ];
-      
-      let selectedMimeType = 'audio/webm';
-      let fileExtension = 'webm';
-      
-      for (const mimeType of mimeTypes) {
-        if (MediaRecorder.isTypeSupported(mimeType)) {
-          selectedMimeType = mimeType;
-          if (mimeType.includes('mp4')) {
-            fileExtension = 'mp4';
-          } else if (mimeType.includes('ogg')) {
-            fileExtension = 'ogg';
-          } else {
-            fileExtension = 'webm';
-          }
-          break;
-        }
+      const response = await fetch(
+        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/text-to-speech`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+          },
+          body: JSON.stringify({
+            text,
+            // Voice and speed hints for the backend model
+            voice: "alloy",
+            speed: speed[0],
+          }),
+        },
+      );
+
+      const data = await response.json();
+
+      if (!response.ok || !data.audioContent) {
+        throw new Error(data.error || "Failed to generate speech");
       }
 
-      // Create audio context for recording
-      const audioContext = new AudioContext();
-      const destination = audioContext.createMediaStreamDestination();
-      const recorder = new MediaRecorder(destination.stream, { mimeType: selectedMimeType });
-      const chunks: Blob[] = [];
-
-      recorder.ondataavailable = (e) => chunks.push(e.data);
-      recorder.onstop = () => {
-        const blob = new Blob(chunks, { type: selectedMimeType });
-        const url = URL.createObjectURL(blob);
-        setAudioUrl(url);
-        setIsGenerating(false);
-        toast({
-          title: "Speech generated!",
-          description: "Your audio is ready to play and download.",
-        });
-      };
-
-      // Start recording
-      recorder.start();
-
-      // Create utterance
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.voice = selectedVoice;
-      utterance.lang = selectedVoice.lang; // Ensure language is set
-      utterance.pitch = pitch[0];
-      utterance.rate = speed[0];
-      utterance.volume = clarity[0];
-
-      // Apply emotion through pitch/rate adjustments
-      switch (emotion.toLowerCase()) {
-        case "happy":
-          utterance.pitch *= 1.2;
-          utterance.rate *= 1.1;
-          break;
-        case "dramatic":
-          utterance.pitch *= 0.9;
-          utterance.rate *= 0.9;
-          break;
-        case "energetic":
-          utterance.rate *= 1.3;
-          break;
-        case "sad":
-          utterance.pitch *= 0.8;
-          utterance.rate *= 0.8;
-          break;
+      const byteCharacters = atob(data.audioContent);
+      const byteNumbers = new Array(byteCharacters.length);
+      for (let i = 0; i < byteCharacters.length; i++) {
+        byteNumbers[i] = byteCharacters.charCodeAt(i);
       }
+      const byteArray = new Uint8Array(byteNumbers);
+      const blob = new Blob([byteArray], { type: "audio/mpeg" });
+      const url = URL.createObjectURL(blob);
 
-      utterance.onend = () => {
-        setTimeout(() => {
-          recorder.stop();
-          window.speechSynthesis.cancel();
-        }, 500);
-      };
+      setAudioUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return url;
+      });
 
-      utterance.onerror = (event) => {
-        recorder.stop();
-        setIsGenerating(false);
-        toast({
-          title: "Error",
-          description: "Failed to generate speech. Please try again.",
-          variant: "destructive",
-        });
-      };
-
-      // Speak
-      window.speechSynthesis.speak(utterance);
-      
+      toast({
+        title: "Speech generated!",
+        description: "Your audio is ready to play and download.",
+      });
     } catch (error) {
-      setIsGenerating(false);
+      console.error(error);
       toast({
         title: "Error",
-        description: "Failed to generate speech. Please try again.",
+        description:
+          error instanceof Error
+            ? error.message
+            : "Failed to generate speech. Please try again.",
         variant: "destructive",
       });
+    } finally {
+      setIsGenerating(false);
     }
   };
+
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const handleDownload = () => {
     if (audioUrl) {
@@ -175,6 +98,14 @@ const Index = () => {
       a.download = `speech-${Date.now()}.mp3`;
       a.click();
     }
+  };
+
+  const handleStop = () => {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+    }
+    setIsPlaying(false);
   };
 
   return (
@@ -215,29 +146,14 @@ Example: 'مرحباً بكم في تطبيق تحويل النص إلى كلا�
           <section className="bg-card rounded-xl p-6 shadow-lg border border-border/50">
             <div className="flex items-center gap-2 mb-4">
               <div className="w-8 h-8 rounded-full bg-primary/20 flex items-center justify-center text-primary font-bold">2</div>
-              <h2 className="text-xl font-semibold text-foreground">Choose Voice</h2>
+              <h2 className="text-xl font-semibold text-foreground">Voice & Language</h2>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-64 overflow-y-auto">
-              {availableVoices.map((voice, index) => (
-                <button
-                  key={index}
-                  onClick={() => setSelectedVoice(voice)}
-                  className={`p-4 rounded-lg border-2 transition-all duration-200 text-left ${
-                    selectedVoice?.name === voice.name
-                      ? "border-primary bg-primary/10 shadow-md"
-                      : "border-border bg-secondary/50 hover:border-primary/50"
-                  }`}
-                >
-                  <div className="font-medium text-foreground">{voice.name}</div>
-                  <div className="text-xs text-muted-foreground mt-1">
-                    {voice.lang} {voice.localService ? '(Local)' : '(Online)'}
-                  </div>
-                </button>
-              ))}
-            </div>
-            {availableVoices.length === 0 && (
-              <p className="text-sm text-muted-foreground">Loading voices...</p>
-            )}
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              Voices are generated by our AI backend with automatic language detection
+              and tuning for Arabic (Gulf, Najdi, Hejazi), Modern Standard Arabic,
+              and other languages like English and French. Just type your text and
+              we&apos;ll pick the best-sounding voice for you.
+            </p>
           </section>
 
           {/* Step 3: Voice Settings */}
@@ -352,10 +268,25 @@ Example: 'مرحباً بكم في تطبيق تحويل النص إلى كلا�
               <h2 className="text-xl font-semibold text-foreground mb-4">Audio Output</h2>
               
               {/* Audio Player */}
-              <div className="bg-secondary/50 rounded-lg p-4 mb-4">
-                <audio controls className="w-full" src={audioUrl}>
+              <div className="bg-secondary/50 rounded-lg p-4 mb-4 flex flex-col gap-3">
+                <audio
+                  ref={audioRef}
+                  controls
+                  className="w-full"
+                  src={audioUrl}
+                  onPlay={() => setIsPlaying(true)}
+                  onPause={() => setIsPlaying(false)}
+                >
                   Your browser does not support the audio element.
                 </audio>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleStop}
+                  disabled={!isPlaying}
+                >
+                  Stop Playback
+                </Button>
               </div>
 
               {/* Download Button */}
