@@ -3,7 +3,9 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Slider } from "@/components/ui/slider";
 import { useToast } from "@/hooks/use-toast";
-import { Download, Mic2, Play, Loader2, Square } from "lucide-react";
+import { useAuth } from "@/contexts/AuthContext";
+import { useQuota } from "@/hooks/useQuota";
+import { Download, Mic2, Play, Loader2, Square, LogOut, Zap } from "lucide-react";
 
 const voiceOptions = [
   { id: "alloy", name: "Alloy", description: "Neutral & balanced" },
@@ -14,6 +16,8 @@ const voiceOptions = [
   { id: "shimmer", name: "Shimmer", description: "Clear & gentle" },
 ];
 
+const MAX_TEXT_LENGTH = 4096;
+
 const Index = () => {
   const [text, setText] = useState("");
   const [selectedVoice, setSelectedVoice] = useState("alloy");
@@ -23,12 +27,33 @@ const Index = () => {
   const [isPlaying, setIsPlaying] = useState(false);
   const { toast } = useToast();
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  
+  const { user, session, signOut } = useAuth();
+  const { quota, refetchQuota } = useQuota();
 
   const handleGenerate = async () => {
     if (!text.trim()) {
       toast({
         title: "Text Required",
         description: "Please enter some text to convert to speech.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (text.length > MAX_TEXT_LENGTH) {
+      toast({
+        title: "Text Too Long",
+        description: `Text exceeds ${MAX_TEXT_LENGTH} character limit.`,
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (!session?.access_token) {
+      toast({
+        title: "Authentication Required",
+        description: "Please sign in to generate speech.",
         variant: "destructive",
       });
       return;
@@ -43,17 +68,44 @@ const Index = () => {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+            Authorization: `Bearer ${session.access_token}`,
           },
           body: JSON.stringify({
             text,
             voice: selectedVoice,
             speed: speed[0],
           }),
-        },
+        }
       );
 
       const data = await response.json();
+
+      if (response.status === 401) {
+        toast({
+          title: "Authentication Error",
+          description: "Your session has expired. Please sign in again.",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      if (response.status === 403) {
+        toast({
+          title: "Subscription Required",
+          description: data.error || "An active subscription is required.",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      if (response.status === 429) {
+        toast({
+          title: "Daily Quota Exceeded",
+          description: `You've used ${data.used}/${data.quota} generations today. Resets at midnight UTC.`,
+          variant: "destructive",
+        });
+        return;
+      }
 
       if (!response.ok || !data.audioContent) {
         throw new Error(data.error || "Failed to generate speech");
@@ -73,9 +125,12 @@ const Index = () => {
         return url;
       });
 
+      // Refresh quota after successful generation
+      refetchQuota();
+
       toast({
         title: "Speech generated!",
-        description: "Your audio is ready to play and download.",
+        description: `Your audio is ready. ${data.usage?.remaining ?? 0} generations remaining today.`,
       });
     } catch (error) {
       console.error(error);
@@ -109,24 +164,81 @@ const Index = () => {
     setIsPlaying(false);
   };
 
+  const handleSignOut = async () => {
+    await signOut();
+    toast({
+      title: "Signed out",
+      description: "You have been successfully signed out.",
+    });
+  };
+
+  const isOverLimit = text.length > MAX_TEXT_LENGTH;
+
   return (
     <div className="min-h-screen bg-gradient-subtle">
       {/* Header */}
       <header className="border-b border-border/50 backdrop-blur-sm bg-card/30">
-        <div className="container mx-auto px-4 py-6">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-gradient-primary flex items-center justify-center shadow-glow">
-              <Mic2 className="w-5 h-5 text-primary-foreground" />
+        <div className="container mx-auto px-4 py-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-lg bg-gradient-primary flex items-center justify-center shadow-glow">
+                <Mic2 className="w-5 h-5 text-primary-foreground" />
+              </div>
+              <div>
+                <h1 className="text-xl font-bold text-foreground">Mr.Text-to-Speech Studio</h1>
+                <p className="text-xs text-muted-foreground hidden sm:block">
+                  Supports Arabic, English, and 50+ languages
+                </p>
+              </div>
             </div>
-            <h1 className="text-2xl font-bold text-foreground">Mr.Text-to-Speech Studio</h1>
+            
+            {/* User info and quota */}
+            <div className="flex items-center gap-4">
+              {quota && (
+                <div className="hidden sm:flex items-center gap-2 bg-secondary/50 px-3 py-1.5 rounded-lg">
+                  <Zap className="w-4 h-4 text-primary" />
+                  <span className="text-sm text-foreground">
+                    <span className="font-semibold">{quota.remaining}</span>
+                    <span className="text-muted-foreground">/{quota.quota} today</span>
+                  </span>
+                </div>
+              )}
+              <div className="flex items-center gap-2">
+                <span className="text-sm text-muted-foreground hidden md:block">
+                  {user?.email}
+                </span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleSignOut}
+                  className="text-muted-foreground hover:text-foreground"
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span className="hidden sm:inline ml-2">Sign out</span>
+                </Button>
+              </div>
+            </div>
           </div>
-          <p className="text-muted-foreground mt-2">Convert text into high-quality, natural speech — supports Arabic, English, and 50+ languages</p>
         </div>
       </header>
 
       {/* Main Content */}
       <main className="container mx-auto px-4 py-8 max-w-4xl">
         <div className="space-y-8">
+          {/* Quota Banner (Mobile) */}
+          {quota && (
+            <div className="sm:hidden bg-card rounded-lg p-4 border border-border/50 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Zap className="w-5 h-5 text-primary" />
+                <span className="text-sm font-medium text-foreground">Daily Quota</span>
+              </div>
+              <div className="text-right">
+                <span className="text-lg font-bold text-foreground">{quota.remaining}</span>
+                <span className="text-sm text-muted-foreground"> / {quota.quota}</span>
+              </div>
+            </div>
+          )}
+
           {/* Step 1: Text Input */}
           <section className="bg-card rounded-xl p-6 shadow-lg border border-border/50">
             <div className="flex items-center gap-2 mb-4">
@@ -136,11 +248,16 @@ const Index = () => {
             <Textarea
               placeholder="Type or paste the text you want to convert.
 Example: 'مرحباً بكم في تطبيق تحويل النص إلى كلام' or 'Welcome to the demo of our AI voice generator.'"
-              className="min-h-[200px] text-base resize-none"
+              className={`min-h-[200px] text-base resize-none ${isOverLimit ? "border-destructive focus-visible:ring-destructive" : ""}`}
               value={text}
               onChange={(e) => setText(e.target.value)}
             />
-            <p className="text-sm text-muted-foreground mt-2">{text.length} characters</p>
+            <div className="flex justify-between items-center mt-2">
+              <p className={`text-sm ${isOverLimit ? "text-destructive font-medium" : "text-muted-foreground"}`}>
+                {text.length.toLocaleString()} / {MAX_TEXT_LENGTH.toLocaleString()} characters
+                {isOverLimit && " (limit exceeded)"}
+              </p>
+            </div>
           </section>
 
           {/* Step 2: Voice Selection */}
@@ -183,7 +300,7 @@ Example: 'مرحباً بكم في تطبيق تحويل النص إلى كلا�
             <div>
               <div className="flex justify-between items-center mb-3">
                 <label className="text-sm font-medium text-foreground">Playback Speed</label>
-                <span className="text-sm text-muted-foreground">{speed[0].toFixed(1)}x</span>
+                <span className="text-sm text-muted-foreground">{speed[0].toFixed(2)}x</span>
               </div>
               <Slider
                 value={speed}
@@ -210,7 +327,7 @@ Example: 'مرحباً بكم في تطبيق تحويل النص إلى كلا�
             
             <Button
               onClick={handleGenerate}
-              disabled={isGenerating || !text.trim()}
+              disabled={isGenerating || !text.trim() || isOverLimit || (quota?.remaining === 0)}
               variant="studio"
               size="lg"
               className="w-full h-14 text-lg"
@@ -220,6 +337,8 @@ Example: 'مرحباً بكم في تطبيق تحويل النص إلى كلا�
                   <Loader2 className="w-5 h-5 animate-spin" />
                   Generating Speech...
                 </>
+              ) : quota?.remaining === 0 ? (
+                "Daily quota reached"
               ) : (
                 <>
                   <Play className="w-5 h-5" />
@@ -227,6 +346,11 @@ Example: 'مرحباً بكم في تطبيق تحويل النص إلى كلا�
                 </>
               )}
             </Button>
+            {quota?.remaining === 0 && (
+              <p className="text-sm text-muted-foreground text-center mt-3">
+                Your daily quota resets at midnight UTC. Upgrade for more generations.
+              </p>
+            )}
           </section>
 
           {/* Audio Output Section */}
