@@ -79,27 +79,33 @@ export type Database = {
           created_at: string
           generation_count: number
           id: string
+          speed_used: number | null
           updated_at: string
           usage_date: string
           user_id: string
+          voice_used: string | null
         }
         Insert: {
           characters_used?: number
           created_at?: string
           generation_count?: number
           id?: string
+          speed_used?: number | null
           updated_at?: string
           usage_date?: string
           user_id: string
+          voice_used?: string | null
         }
         Update: {
           characters_used?: number
           created_at?: string
           generation_count?: number
           id?: string
+          speed_used?: number | null
           updated_at?: string
           usage_date?: string
           user_id?: string
+          voice_used?: string | null
         }
         Relationships: [
           {
