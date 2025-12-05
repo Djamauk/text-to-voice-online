@@ -1,11 +1,13 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Slider } from "@/components/ui/slider";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { useQuota } from "@/hooks/useQuota";
-import { Download, Mic2, Play, Loader2, Square, LogOut, Zap } from "lucide-react";
+import { useSubscription } from "@/hooks/useSubscription";
+import { Download, Mic2, Play, Loader2, Square, LogOut, Zap, Crown, CreditCard } from "lucide-react";
 
 const voiceOptions = [
   { id: "alloy", name: "Alloy", description: "Neutral & balanced" },
@@ -27,9 +29,33 @@ const Index = () => {
   const [isPlaying, setIsPlaying] = useState(false);
   const { toast } = useToast();
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [searchParams] = useSearchParams();
   
   const { user, session, signOut } = useAuth();
   const { quota, refetchQuota } = useQuota();
+  const { subscription, refetchSubscription } = useSubscription();
+
+  // Handle checkout success/cancel
+  useEffect(() => {
+    const checkout = searchParams.get("checkout");
+    if (checkout === "success") {
+      toast({
+        title: "Subscription successful!",
+        description: "Your subscription is now active. Enjoy your new plan!",
+      });
+      refetchSubscription();
+      refetchQuota();
+      // Clear the URL params
+      window.history.replaceState({}, "", "/");
+    } else if (checkout === "canceled") {
+      toast({
+        title: "Checkout canceled",
+        description: "No changes were made to your subscription.",
+        variant: "destructive",
+      });
+      window.history.replaceState({}, "", "/");
+    }
+  }, [searchParams, toast, refetchSubscription, refetchQuota]);
 
   const handleGenerate = async () => {
     if (!text.trim()) {
@@ -192,8 +218,33 @@ const Index = () => {
               </div>
             </div>
             
-            {/* User info and quota */}
+            {/* User info, subscription and quota */}
             <div className="flex items-center gap-4">
+              {/* Subscription badge */}
+              {subscription && (
+                <Link to="/pricing">
+                  <div className={`hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-lg cursor-pointer transition-colors ${
+                    subscription.subscribed 
+                      ? "bg-primary/20 hover:bg-primary/30" 
+                      : "bg-secondary/50 hover:bg-secondary/70"
+                  }`}>
+                    {subscription.subscribed ? (
+                      <>
+                        <Crown className="w-4 h-4 text-primary" />
+                        <span className="text-sm font-medium text-foreground capitalize">
+                          {subscription.plan}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <CreditCard className="w-4 h-4 text-muted-foreground" />
+                        <span className="text-sm text-muted-foreground">Upgrade</span>
+                      </>
+                    )}
+                  </div>
+                </Link>
+              )}
+              
               {quota && (
                 <div className="hidden sm:flex items-center gap-2 bg-secondary/50 px-3 py-1.5 rounded-lg">
                   <Zap className="w-4 h-4 text-primary" />
@@ -347,9 +398,17 @@ Example: 'مرحباً بكم في تطبيق تحويل النص إلى كلا�
               )}
             </Button>
             {quota?.remaining === 0 && (
-              <p className="text-sm text-muted-foreground text-center mt-3">
-                Your daily quota resets at midnight UTC. Upgrade for more generations.
-              </p>
+              <div className="text-center mt-3">
+                <p className="text-sm text-muted-foreground mb-2">
+                  Your daily quota resets at midnight UTC.
+                </p>
+                <Link to="/pricing">
+                  <Button variant="outline" size="sm">
+                    <Crown className="w-4 h-4 mr-2" />
+                    Upgrade for more generations
+                  </Button>
+                </Link>
+              </div>
             )}
           </section>
 
