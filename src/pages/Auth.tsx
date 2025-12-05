@@ -70,15 +70,25 @@ const Auth = () => {
       } else {
         const { error } = await signUp(email, password);
         if (error) {
-          toast({
-            title: "Signup Failed",
-            description: error.message,
-            variant: "destructive",
-          });
+          // Handle "User already registered" error
+          if (error.message.includes("already registered") || error.message.includes("already exists")) {
+            toast({
+              title: "Account Exists",
+              description: "An account with this email already exists. Please sign in instead.",
+              variant: "destructive",
+            });
+            setIsLogin(true);
+          } else {
+            toast({
+              title: "Signup Failed",
+              description: error.message,
+              variant: "destructive",
+            });
+          }
         } else {
           toast({
-            title: "Account Created!",
-            description: "Welcome to Mr.Text-to-Speech Studio.",
+            title: "Check Your Email",
+            description: "We've sent you a verification link. Please check your inbox to activate your account.",
           });
         }
       }

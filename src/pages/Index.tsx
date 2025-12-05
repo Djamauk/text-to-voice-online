@@ -7,7 +7,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { useQuota } from "@/hooks/useQuota";
 import { useSubscription } from "@/hooks/useSubscription";
-import { Download, Mic2, Play, Loader2, Square, LogOut, Zap, Crown, CreditCard } from "lucide-react";
+import { Download, Mic2, Play, Loader2, Square, LogOut, Zap, Crown, CreditCard, BarChart3 } from "lucide-react";
 
 const voiceOptions = [
   { id: "alloy", name: "Alloy", description: "Neutral & balanced" },
@@ -244,6 +244,14 @@ const Index = () => {
                   </div>
                 </Link>
               )}
+
+              {/* Analytics link */}
+              <Link to="/analytics">
+                <div className="hidden sm:flex items-center gap-2 bg-secondary/50 hover:bg-secondary/70 px-3 py-1.5 rounded-lg cursor-pointer transition-colors">
+                  <BarChart3 className="w-4 h-4 text-primary" />
+                  <span className="text-sm text-muted-foreground">Analytics</span>
+                </div>
+              </Link>
               
               {quota && (
                 <div className="hidden sm:flex items-center gap-2 bg-secondary/50 px-3 py-1.5 rounded-lg">

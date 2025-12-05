@@ -1,6 +1,7 @@
 import { Navigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { Loader2 } from "lucide-react";
+import EmailVerificationBanner from "./EmailVerificationBanner";
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -19,6 +20,11 @@ const ProtectedRoute = ({ children }: ProtectedRouteProps) => {
 
   if (!user) {
     return <Navigate to="/auth" replace />;
+  }
+
+  // Check if email is verified
+  if (!user.email_confirmed_at) {
+    return <EmailVerificationBanner email={user.email || ""} />;
   }
 
   return <>{children}</>;
