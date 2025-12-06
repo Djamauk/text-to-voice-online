@@ -8,9 +8,32 @@ export interface Language {
 }
 
 export const SUPPORTED_LANGUAGES: Language[] = [
+  // Supported languages (TTS available)
   { code: "en", name: "English", nativeName: "English", supported: true },
   { code: "ar", name: "Arabic", nativeName: "العربية", supported: true },
   { code: "fr", name: "French", nativeName: "Français", supported: true },
+  { code: "es", name: "Spanish", nativeName: "Español", supported: true },
+  { code: "de", name: "German", nativeName: "Deutsch", supported: true },
+  { code: "pt", name: "Portuguese", nativeName: "Português", supported: true },
+  { code: "it", name: "Italian", nativeName: "Italiano", supported: true },
+  { code: "nl", name: "Dutch", nativeName: "Nederlands", supported: true },
+  { code: "pl", name: "Polish", nativeName: "Polski", supported: true },
+  { code: "ru", name: "Russian", nativeName: "Русский", supported: true },
+  { code: "ja", name: "Japanese", nativeName: "日本語", supported: true },
+  { code: "ko", name: "Korean", nativeName: "한국어", supported: true },
+  { code: "zh", name: "Chinese", nativeName: "中文", supported: true },
+  { code: "hi", name: "Hindi", nativeName: "हिन्दी", supported: true },
+  { code: "tr", name: "Turkish", nativeName: "Türkçe", supported: true },
+  { code: "vi", name: "Vietnamese", nativeName: "Tiếng Việt", supported: true },
+  { code: "th", name: "Thai", nativeName: "ไทย", supported: true },
+  { code: "id", name: "Indonesian", nativeName: "Bahasa Indonesia", supported: true },
+  { code: "sv", name: "Swedish", nativeName: "Svenska", supported: true },
+  { code: "cs", name: "Czech", nativeName: "Čeština", supported: true },
+  { code: "ro", name: "Romanian", nativeName: "Română", supported: true },
+  { code: "uk", name: "Ukrainian", nativeName: "Українська", supported: true },
+  { code: "el", name: "Greek", nativeName: "Ελληνικά", supported: true },
+  { code: "he", name: "Hebrew", nativeName: "עברית", supported: true },
+  // Unsupported languages (text input only)
   { code: "am", name: "Amharic", nativeName: "አማርኛ", supported: false, notSupportedMessage: "Amharic speech is not available yet, but text input is supported." },
   { code: "om", name: "Oromo", nativeName: "Afaan Oromoo", supported: false, notSupportedMessage: "Sorry, this language is currently not supported for speech synthesis. Please choose another language." },
   { code: "so", name: "Somali", nativeName: "Soomaali", supported: false, notSupportedMessage: "Sorry, this language is currently not supported for speech synthesis. Please choose another language." },
@@ -19,8 +42,28 @@ export const SUPPORTED_LANGUAGES: Language[] = [
 // Unicode ranges for language detection
 const LANGUAGE_PATTERNS: { code: string; pattern: RegExp }[] = [
   { code: "ar", pattern: /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/ }, // Arabic
+  { code: "he", pattern: /[\u0590-\u05FF]/ }, // Hebrew
   { code: "am", pattern: /[\u1200-\u137F]/ }, // Ethiopic (Amharic/Tigrinya)
+  { code: "ru", pattern: /[\u0400-\u04FF]/ }, // Cyrillic (Russian/Ukrainian)
+  { code: "uk", pattern: /[\u0400-\u04FF]/ }, // Ukrainian uses Cyrillic too
+  { code: "el", pattern: /[\u0370-\u03FF]/ }, // Greek
+  { code: "ja", pattern: /[\u3040-\u309F\u30A0-\u30FF]/ }, // Japanese Hiragana/Katakana
+  { code: "ko", pattern: /[\uAC00-\uD7AF\u1100-\u11FF]/ }, // Korean Hangul
+  { code: "zh", pattern: /[\u4E00-\u9FFF]/ }, // Chinese characters
+  { code: "hi", pattern: /[\u0900-\u097F]/ }, // Devanagari (Hindi)
+  { code: "th", pattern: /[\u0E00-\u0E7F]/ }, // Thai
+  { code: "vi", pattern: /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i }, // Vietnamese
   { code: "fr", pattern: /[àâäéèêëïîôùûüÿœæç]/i }, // French-specific characters
+  { code: "de", pattern: /[äöüß]/i }, // German-specific characters
+  { code: "es", pattern: /[áéíóúüñ¿¡]/i }, // Spanish-specific characters
+  { code: "pt", pattern: /[ãõáéíóúàâêôç]/i }, // Portuguese-specific characters
+  { code: "it", pattern: /[àèéìíîòóùú]/i }, // Italian-specific characters
+  { code: "pl", pattern: /[ąćęłńóśźż]/i }, // Polish-specific characters
+  { code: "cs", pattern: /[áčďéěíňóřšťúůýž]/i }, // Czech-specific characters
+  { code: "ro", pattern: /[ăâîșț]/i }, // Romanian-specific characters
+  { code: "tr", pattern: /[çğıöşü]/i }, // Turkish-specific characters
+  { code: "sv", pattern: /[åäö]/i }, // Swedish-specific characters
+  { code: "nl", pattern: /[áéíóúëïü]/i }, // Dutch (with diacritics)
 ];
 
 /**
