@@ -38,10 +38,17 @@ const Index = () => {
   const { quota, refetchQuota } = useQuota();
   const { subscription, refetchSubscription } = useSubscription();
 
-  // Detect language from text input (debounced)
+  // Detect language from text input
   const detectedLanguage = useMemo(() => {
     return detectLanguage(text);
   }, [text]);
+
+  // Auto-select detected language when text changes
+  useEffect(() => {
+    if (detectedLanguage && detectedLanguage !== "en" && text.length >= 5) {
+      setSelectedLanguage(detectedLanguage);
+    }
+  }, [detectedLanguage, text]);
 
   // Check if current language selection allows TTS
   const canGenerateSpeech = isLanguageSupported(selectedLanguage);
