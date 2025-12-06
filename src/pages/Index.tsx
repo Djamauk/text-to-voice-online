@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -7,6 +7,8 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { useQuota } from "@/hooks/useQuota";
 import { useSubscription } from "@/hooks/useSubscription";
+import { LanguageSelector } from "@/components/LanguageSelector";
+import { detectLanguage, isLanguageSupported, getUnsupportedMessage } from "@/lib/languageUtils";
 import { Download, Mic2, Play, Loader2, Square, LogOut, Zap, Crown, CreditCard, BarChart3 } from "lucide-react";
 
 const voiceOptions = [
@@ -23,6 +25,7 @@ const MAX_TEXT_LENGTH = 4096;
 const Index = () => {
   const [text, setText] = useState("");
   const [selectedVoice, setSelectedVoice] = useState("alloy");
+  const [selectedLanguage, setSelectedLanguage] = useState("en");
   const [speed, setSpeed] = useState([1]);
   const [isGenerating, setIsGenerating] = useState(false);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
@@ -34,6 +37,14 @@ const Index = () => {
   const { user, session, signOut } = useAuth();
   const { quota, refetchQuota } = useQuota();
   const { subscription, refetchSubscription } = useSubscription();
+
+  // Detect language from text input (debounced)
+  const detectedLanguage = useMemo(() => {
+    return detectLanguage(text);
+  }, [text]);
+
+  // Check if current language selection allows TTS
+  const canGenerateSpeech = isLanguageSupported(selectedLanguage);
 
   // Handle checkout success/cancel
   useEffect(() => {
@@ -58,6 +69,15 @@ const Index = () => {
   }, [searchParams, toast, refetchSubscription, refetchQuota]);
 
   const handleGenerate = async () => {
+    if (!canGenerateSpeech) {
+      toast({
+        title: "Language Not Supported",
+        description: getUnsupportedMessage(selectedLanguage),
+        variant: "destructive",
+      });
+      return;
+    }
+
     if (!text.trim()) {
       toast({
         title: "Text Required",
@@ -319,10 +339,23 @@ Example: 'مرحباً بكم في تطبيق تحويل النص إلى كلا�
             </div>
           </section>
 
-          {/* Step 2: Voice Selection */}
+          {/* Step 2: Language Selection */}
           <section className="bg-card rounded-xl p-6 shadow-lg border border-border/50">
             <div className="flex items-center gap-2 mb-4">
               <div className="w-8 h-8 rounded-full bg-primary/20 flex items-center justify-center text-primary font-bold">2</div>
+              <h2 className="text-xl font-semibold text-foreground">Select Language</h2>
+            </div>
+            <LanguageSelector 
+              value={selectedLanguage} 
+              onChange={setSelectedLanguage}
+              detectedLanguage={detectedLanguage}
+            />
+          </section>
+
+          {/* Step 3: Voice Selection */}
+          <section className="bg-card rounded-xl p-6 shadow-lg border border-border/50">
+            <div className="flex items-center gap-2 mb-4">
+              <div className="w-8 h-8 rounded-full bg-primary/20 flex items-center justify-center text-primary font-bold">3</div>
               <h2 className="text-xl font-semibold text-foreground">Choose Voice</h2>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
@@ -344,15 +377,14 @@ Example: 'مرحباً بكم في تطبيق تحويل النص إلى كلا�
               ))}
             </div>
             <p className="text-sm text-muted-foreground mt-4">
-              All voices support multilingual text including Arabic (Gulf, Najdi, Hejazi), English, French, Spanish, and 50+ languages. 
-              The AI automatically detects and pronounces your text correctly.
+              All voices support multilingual text. The AI automatically detects and pronounces your text correctly.
             </p>
           </section>
 
-          {/* Step 3: Speed Setting */}
+          {/* Step 4: Speed Setting */}
           <section className="bg-card rounded-xl p-6 shadow-lg border border-border/50">
             <div className="flex items-center gap-2 mb-6">
-              <div className="w-8 h-8 rounded-full bg-primary/20 flex items-center justify-center text-primary font-bold">3</div>
+              <div className="w-8 h-8 rounded-full bg-primary/20 flex items-center justify-center text-primary font-bold">4</div>
               <h2 className="text-xl font-semibold text-foreground">Adjust Speed</h2>
             </div>
             
@@ -377,16 +409,16 @@ Example: 'مرحباً بكم في تطبيق تحويل النص إلى كلا�
             </div>
           </section>
 
-          {/* Step 4: Generate */}
+          {/* Step 5: Generate */}
           <section className="bg-card rounded-xl p-6 shadow-lg border border-border/50">
             <div className="flex items-center gap-2 mb-4">
-              <div className="w-8 h-8 rounded-full bg-primary/20 flex items-center justify-center text-primary font-bold">4</div>
+              <div className="w-8 h-8 rounded-full bg-primary/20 flex items-center justify-center text-primary font-bold">5</div>
               <h2 className="text-xl font-semibold text-foreground">Generate Speech</h2>
             </div>
             
             <Button
               onClick={handleGenerate}
-              disabled={isGenerating || !text.trim() || isOverLimit || (quota?.remaining === 0)}
+              disabled={isGenerating || !text.trim() || isOverLimit || (quota?.remaining === 0) || !canGenerateSpeech}
               variant="studio"
               size="lg"
               className="w-full h-14 text-lg"
@@ -396,6 +428,8 @@ Example: 'مرحباً بكم في تطبيق تحويل النص إلى كلا�
                   <Loader2 className="w-5 h-5 animate-spin" />
                   Generating Speech...
                 </>
+              ) : !canGenerateSpeech ? (
+                "Language not supported for speech"
               ) : quota?.remaining === 0 ? (
                 "Daily quota reached"
               ) : (
