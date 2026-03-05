@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { Mic2, Loader2 } from "lucide-react";
 import { z } from "zod";
+import { ForgotPasswordDialog } from "@/components/ForgotPasswordDialog";
 
 const authSchema = z.object({
   email: z.string().email("Please enter a valid email address"),
