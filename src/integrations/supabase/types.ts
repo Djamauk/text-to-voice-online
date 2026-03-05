@@ -73,6 +73,50 @@ export type Database = {
           },
         ]
       }
+      tts_history: {
+        Row: {
+          audio_base64: string
+          created_at: string
+          full_text: string
+          id: string
+          language: string
+          speed: number
+          text_snippet: string
+          user_id: string
+          voice: string
+        }
+        Insert: {
+          audio_base64: string
+          created_at?: string
+          full_text: string
+          id?: string
+          language?: string
+          speed?: number
+          text_snippet: string
+          user_id: string
+          voice?: string
+        }
+        Update: {
+          audio_base64?: string
+          created_at?: string
+          full_text?: string
+          id?: string
+          language?: string
+          speed?: number
+          text_snippet?: string
+          user_id?: string
+          voice?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fk_user"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       tts_usage: {
         Row: {
           characters_used: number

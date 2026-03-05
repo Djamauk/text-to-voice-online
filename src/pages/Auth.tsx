@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { Mic2, Loader2 } from "lucide-react";
 import { z } from "zod";
+import { ForgotPasswordDialog } from "@/components/ForgotPasswordDialog";
 
 const authSchema = z.object({
   email: z.string().email("Please enter a valid email address"),
@@ -19,6 +20,7 @@ const Auth = () => {
   const [password, setPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
+  const [showForgotPassword, setShowForgotPassword] = useState(false);
   
   const { signIn, signUp, user, loading } = useAuth();
   const navigate = useNavigate();
@@ -182,7 +184,19 @@ const Auth = () => {
               </Button>
             </form>
 
-            <div className="mt-6 text-center">
+            {isLogin && (
+              <div className="mt-4 text-center">
+                <button
+                  type="button"
+                  onClick={() => setShowForgotPassword(true)}
+                  className="text-muted-foreground hover:text-primary text-sm transition-colors"
+                >
+                  Forgot your password?
+                </button>
+              </div>
+            )}
+
+            <div className="mt-4 text-center">
               <button
                 type="button"
                 onClick={() => {
@@ -196,6 +210,8 @@ const Auth = () => {
                   : "Already have an account? Sign in"}
               </button>
             </div>
+
+            <ForgotPasswordDialog open={showForgotPassword} onOpenChange={setShowForgotPassword} />
           </div>
         </div>
       </main>
