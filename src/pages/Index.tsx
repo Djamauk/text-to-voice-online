@@ -404,7 +404,6 @@ Example: 'مرحباً بكم في تطبيق تحويل النص إلى كلا�
                   <div className={`text-xs mt-1 ${selectedVoice === voice.id ? "text-primary-foreground/80" : "text-muted-foreground"}`}>
                     {voice.description}
                   </div>
-                  </div>
                 </button>
               ))}
             </div>
