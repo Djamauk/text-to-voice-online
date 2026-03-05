@@ -308,7 +308,7 @@ const Index = () => {
                   </span>
                 </div>
               )}
-              <div className="flex items-center gap-2">
+              <ThemeToggle />
                 <span className="text-sm text-muted-foreground hidden md:block">
                   {user?.email}
                 </span>
@@ -389,15 +389,20 @@ Example: 'مرحباً بكم في تطبيق تحويل النص إلى كلا�
                 <button
                   key={voice.id}
                   onClick={() => setSelectedVoice(voice.id)}
-                  className={`p-4 rounded-lg text-left transition-all ${
+                  className={`p-4 rounded-lg text-left transition-all relative ${
                     selectedVoice === voice.id
                       ? "bg-primary text-primary-foreground shadow-md ring-2 ring-primary"
                       : "bg-secondary text-secondary-foreground hover:bg-secondary/80"
                   }`}
+                  aria-pressed={selectedVoice === voice.id}
+                  role="radio"
+                  aria-checked={selectedVoice === voice.id}
                 >
+                  <VoicePreview voiceId={voice.id} />
                   <div className="font-medium">{voice.name}</div>
                   <div className={`text-xs mt-1 ${selectedVoice === voice.id ? "text-primary-foreground/80" : "text-muted-foreground"}`}>
                     {voice.description}
+                  </div>
                   </div>
                 </button>
               ))}
@@ -523,6 +528,24 @@ Example: 'مرحباً بكم في تطبيق تحويل النص إلى كلا�
               </Button>
             </section>
           )}
+
+          {/* Audio History */}
+          <section className="bg-card rounded-xl p-6 shadow-lg border border-border/50">
+            <button
+              className="flex items-center gap-2 w-full text-left"
+              onClick={() => setShowHistory(!showHistory)}
+            >
+              <History className="w-5 h-5 text-primary" />
+              <h2 className="text-xl font-semibold text-foreground">Generation History</h2>
+              <span className="ml-auto text-muted-foreground text-sm">{showHistory ? "Hide" : "Show"}</span>
+            </button>
+            {showHistory && (
+              <div className="mt-4">
+                <AudioHistory />
+              </div>
+            )}
+          </section>
+        </div>
         </div>
       </main>
     </div>
