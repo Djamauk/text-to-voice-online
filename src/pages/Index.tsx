@@ -9,7 +9,11 @@ import { useQuota } from "@/hooks/useQuota";
 import { useSubscription } from "@/hooks/useSubscription";
 import { LanguageSelector } from "@/components/LanguageSelector";
 import { detectLanguage, isLanguageSupported, getUnsupportedMessage } from "@/lib/languageUtils";
-import { Download, Mic2, Play, Loader2, Square, LogOut, Zap, Crown, CreditCard, BarChart3 } from "lucide-react";
+import { VoicePreview } from "@/components/VoicePreview";
+import { AudioHistory } from "@/components/AudioHistory";
+import { ThemeToggle } from "@/components/ThemeToggle";
+import { supabase } from "@/integrations/supabase/client";
+import { Download, Mic2, Play, Loader2, Square, LogOut, Zap, Crown, CreditCard, BarChart3, History } from "lucide-react";
 
 const voiceOptions = [
   { id: "alloy", name: "Alloy", description: "Neutral & balanced" },
@@ -29,7 +33,9 @@ const Index = () => {
   const [speed, setSpeed] = useState([1]);
   const [isGenerating, setIsGenerating] = useState(false);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [audioBase64, setAudioBase64] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
   const { toast } = useToast();
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [searchParams] = useSearchParams();
@@ -176,6 +182,19 @@ const Index = () => {
       setAudioUrl((prev) => {
         if (prev) URL.revokeObjectURL(prev);
         return url;
+      });
+      setAudioBase64(data.audioContent);
+
+      // Save to history
+      const snippet = text.substring(0, 100) + (text.length > 100 ? "..." : "");
+      await supabase.from("tts_history").insert({
+        user_id: user!.id,
+        text_snippet: snippet,
+        full_text: text,
+        voice: selectedVoice,
+        speed: speed[0],
+        language: selectedLanguage,
+        audio_base64: data.audioContent,
       });
 
       // Refresh quota after successful generation
