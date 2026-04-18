@@ -8,8 +8,8 @@ const ACTIVITY_EVENTS = ["mousedown", "keydown", "touchstart", "scroll"];
 
 export const useSessionTimeout = (enabled: boolean = true) => {
   const { toast } = useToast();
-  const timeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const warningRef = useRef<NodeJS.Timeout | null>(null);
+  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const warningRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastActivityRef = useRef<number>(Date.now());
 
   const handleLogout = useCallback(async () => {
