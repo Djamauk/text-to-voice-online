@@ -56,8 +56,9 @@ export function createApp(synthesize = gatewaySpeech) {
       const subscription = await stripe.subscriptions.retrieve(sent.id);
       let userId: string | undefined = subscription.metadata?.user_id;
       if (!userId) {
-        const customer = await stripe.customers.retrieve(subscription.customer as string);
-        if (!customer.deleted && customer.email) {
+        const customer = (await stripe.customers.retrieve(subscription.customer as string)) as { email?: string | null };
+        // A deleted customer has no email.
+        if (customer.email) {
           const { rows } = await pool.query(
             'SELECT id FROM "user" WHERE lower(email) = lower($1) AND "emailVerified"', [customer.email]);
           userId = rows[0]?.id;
