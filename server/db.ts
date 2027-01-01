@@ -1,4 +1,4 @@
 import pg from "pg";
+import { databaseUrl } from "./env.mjs";
 
-// Neon (installed from the Vercel Marketplace) sets DATABASE_URL.
-export const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 5 });
+export const pool = new pg.Pool({ connectionString: databaseUrl(), max: 5 });

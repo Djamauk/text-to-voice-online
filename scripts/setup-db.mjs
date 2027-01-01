@@ -1,8 +1,9 @@
 // Creates the tables on a new, empty database during the build. Safe to run every time.
 import { readFileSync } from "node:fs";
 import pg from "pg";
+import { directDatabaseUrl } from "../server/env.mjs";
 
-const url = process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
+const url = directDatabaseUrl();
 if (!url) process.exit(0);
 
 const client = new pg.Client({ connectionString: url });

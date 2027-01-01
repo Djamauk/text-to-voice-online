@@ -192,6 +192,7 @@ export function createApp(synthesize = gatewaySpeech) {
   });
 
   app.post("/checkout", async (c) => {
+    if (!process.env.STRIPE_SECRET_KEY) return c.json({ error: "Payments are not set up yet." }, 503);
     const { priceId } = (await c.req.json().catch(() => ({}))) as any;
     if (!PRICES.includes(priceId)) return c.json({ error: "Unknown plan" }, 400);
     const user = c.var.user;
@@ -210,6 +211,7 @@ export function createApp(synthesize = gatewaySpeech) {
   });
 
   app.post("/portal", async (c) => {
+    if (!process.env.STRIPE_SECRET_KEY) return c.json({ error: "Payments are not set up yet." }, 503);
     const customer = await customerFor(c.var.user);
     if (!customer) return c.json({ error: "No billing account found." }, 404);
     const session = await stripeClient().billingPortal.sessions.create({ customer, return_url: `${SITE}/` });
