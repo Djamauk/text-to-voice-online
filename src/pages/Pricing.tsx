@@ -32,7 +32,6 @@ const PLANS = {
       "All 6 AI voices",
       "50+ languages",
       "MP3 downloads",
-      "Priority support",
     ],
     priceId: "price_1SagukBxWSUyUDC7A7keoiwt",
     highlighted: false,
@@ -47,8 +46,6 @@ const PLANS = {
       "All 6 AI voices",
       "50+ languages",
       "MP3 downloads",
-      "Priority support",
-      "Early access to new features",
     ],
     priceId: "price_1Sb8jHBxWSUyUDC7i9EzaUJj",
     highlighted: true,
@@ -150,7 +147,7 @@ const Pricing = () => {
             Choose Your Plan
           </h2>
           <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-            Unlock more daily generations and premium features with our subscription plans.
+            Unlock more daily generations with our subscription plans.
           </p>
         </div>
 
@@ -264,7 +261,7 @@ const Pricing = () => {
             All plans include access to all 6 AI voices and 50+ languages.
             <br />
             Cancel anytime. Questions?{" "}
-            <a href="mailto:support@example.com" className="text-primary hover:underline">
+            <a href="mailto:saiddirie@enatingal.com" className="text-primary hover:underline">
               Contact us
             </a>
           </p>
