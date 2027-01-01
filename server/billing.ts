@@ -4,10 +4,10 @@ import { pool } from "./db.js";
 export const FREE = { plan: "free", dailyQuota: 10 };
 
 const PRODUCTS: Record<string, { plan: string; dailyQuota: number }> = {
-  prod_SicWsAP01VZBqB: { plan: "basic", dailyQuota: 20 },
+  prod_TXmTgQzLwmOiLB: { plan: "basic", dailyQuota: 25 },
   prod_TYFDweWbwljLnd: { plan: "pro", dailyQuota: 50 },
 };
-export const PRICES = ["price_1RTjemQKIexyPqtY5vw6d6jP", "price_1Sb8jHBxWSUyUDC7i9EzaUJj"];
+export const PRICES = ["price_1SagukBxWSUyUDC7A7keoiwt", "price_1Sb8jHBxWSUyUDC7i9EzaUJj"];
 
 export const stripeClient = () => {
   const key = process.env.STRIPE_SECRET_KEY;
@@ -37,8 +37,11 @@ export async function customerFor(user: { id: string; email: string; emailVerifi
 
 export async function saveSubscription(userId: string, subscription: Stripe.Subscription) {
   const item = subscription.items.data[0] as any;
+  // The Stripe account sells other things too; their subscriptions must not touch the plan here.
+  const product = PRODUCTS[item?.price?.product as string];
+  if (!product) return;
   const paid = subscription.status === "active" || subscription.status === "trialing";
-  const tier = (paid && PRODUCTS[item?.price?.product as string]) || FREE;
+  const tier = paid ? product : FREE;
   const end = item?.current_period_end ?? (subscription as any).current_period_end;
   await pool.query(
     `INSERT INTO subscriptions (user_id, plan, daily_quota, stripe_customer_id, expires_at)

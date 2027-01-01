@@ -26,15 +26,15 @@ const PLANS = {
     name: "Basic",
     price: "$9.99",
     period: "month",
-    dailyQuota: 20,
+    dailyQuota: 25,
     features: [
-      "20 generations per day",
+      "25 generations per day",
       "All 6 AI voices",
       "50+ languages",
       "MP3 downloads",
       "Priority support",
     ],
-    priceId: "price_1RTjemQKIexyPqtY5vw6d6jP",
+    priceId: "price_1SagukBxWSUyUDC7A7keoiwt",
     highlighted: false,
   },
   pro: {

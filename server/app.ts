@@ -197,6 +197,11 @@ export function createApp(synthesize = gatewaySpeech) {
     if (!PRICES.includes(priceId)) return c.json({ error: "Unknown plan" }, 400);
     const user = c.var.user;
     const customer = await customerFor(user);
+    // A second checkout would bill a subscriber twice, so send them to manage the plan they have.
+    if (customer && (await planFor(user.id)).plan !== "free") {
+      const portal = await stripeClient().billingPortal.sessions.create({ customer, return_url: SITE });
+      return c.json({ url: portal.url });
+    }
     const session = await stripeClient().checkout.sessions.create({
       customer,
       customer_email: customer ? undefined : user.email,
