@@ -13,6 +13,37 @@ const MAX_TEXT_LENGTH = 4096;
 const MIN_SPEED = 0.25;
 const MAX_SPEED = 4.0;
 
+function json(data: unknown, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+function toBase64(buffer: ArrayBuffer) {
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 8192) {
+    binary += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + 8192)));
+  }
+  return btoa(binary);
+}
+
+async function synthesize(input: string, voice: string, speed: number): Promise<ArrayBuffer> {
+  const apiKey = Deno.env.get("OPENAI_API_KEY");
+  if (!apiKey) throw new Error("Server configuration error");
+  const response = await fetch("https://api.openai.com/v1/audio/speech", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ model: "tts-1", input, voice, response_format: "mp3", speed }),
+  });
+  if (!response.ok) {
+    console.error("OpenAI TTS error:", response.status, await response.text());
+    throw new Error("The voice service could not generate this audio. Please try again.");
+  }
+  return await response.arrayBuffer();
+}
+
 serve(async (req) => {
   // Handle CORS preflight requests
   if (req.method === "OPTIONS") {
@@ -21,6 +52,21 @@ serve(async (req) => {
 
   try {
     // Extract JWT token from Authorization header
+    const body = await req.json();
+
+    // Voice samples: fixed text, cached, no sign-in needed, never counted.
+    if (body.preview === true) {
+      if (!VALID_VOICES.includes(body.voice)) return json({ error: "Invalid voice" }, 400);
+      const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+      const path = `${body.voice}.mp3`;
+      const cached = await admin.storage.from("voice-previews").download(path);
+      if (cached.data) return json({ audioContent: toBase64(await cached.data.arrayBuffer()) });
+      const name = body.voice[0].toUpperCase() + body.voice.slice(1);
+      const audio = await synthesize(`Hello, I'm ${name}. This is how I sound when I read your text.`, body.voice, 1);
+      await admin.storage.from("voice-previews").upload(path, audio, { contentType: "audio/mpeg", upsert: true });
+      return json({ audioContent: toBase64(audio) });
+    }
+
     const authHeader = req.headers.get("Authorization");
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
       return new Response(
@@ -53,7 +99,7 @@ serve(async (req) => {
       );
     }
 
-    const { text, voice, speed } = await req.json();
+    const { text, voice, speed } = body;
 
     // Input validation
     if (!text || typeof text !== "string") {
@@ -151,58 +197,16 @@ serve(async (req) => {
       );
     }
 
-    // Generate speech using OpenAI TTS
-    const apiKey = Deno.env.get("OPENAI_API_KEY");
-    if (!apiKey) {
-      console.error("Missing OpenAI API key");
-      return new Response(
-        JSON.stringify({ error: "Server configuration error" }),
-        {
-          status: 500,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        }
-      );
+    console.log(`Generating TTS for user ${user.id}: ${text.length} chars`);
+
+    let audio: ArrayBuffer;
+    try {
+      audio = await synthesize(text, selectedVoice, selectedSpeed);
+    } catch (error) {
+      await supabase.rpc("refund_usage", { p_user_id: user.id, p_characters: text.length });
+      throw error;
     }
-
-    console.log(`Generating TTS for user ${user.id}: ${text.length} chars, voice: ${selectedVoice}, speed: ${selectedSpeed}`);
-
-    const response = await fetch("https://api.openai.com/v1/audio/speech", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "tts-1",
-        input: text,
-        voice: selectedVoice,
-        response_format: "mp3",
-        speed: selectedSpeed,
-      }),
-    });
-
-    if (!response.ok) {
-      let errorMessage = "Failed to generate speech";
-      try {
-        const error = await response.json();
-        errorMessage = error.error?.message || errorMessage;
-      } catch (_) {
-        // ignore JSON parse errors
-      }
-      console.error("OpenAI TTS error:", errorMessage);
-      throw new Error(errorMessage);
-    }
-
-    // Convert audio buffer to base64 (chunked to avoid stack overflow)
-    const arrayBuffer = await response.arrayBuffer();
-    const uint8Array = new Uint8Array(arrayBuffer);
-    let binaryString = "";
-    const chunkSize = 8192;
-    for (let i = 0; i < uint8Array.length; i += chunkSize) {
-      const chunk = uint8Array.subarray(i, Math.min(i + chunkSize, uint8Array.length));
-      binaryString += String.fromCharCode.apply(null, Array.from(chunk));
-    }
-    const base64Audio = btoa(binaryString);
+    const base64Audio = toBase64(audio);
 
     console.log(`TTS generated successfully for user ${user.id}. Remaining quota: ${quotaResult.remaining}`);
 

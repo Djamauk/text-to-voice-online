@@ -13,7 +13,11 @@ import { VoicePreview } from "@/components/VoicePreview";
 import { AudioHistory } from "@/components/AudioHistory";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { supabase } from "@/integrations/supabase/client";
-import { Download, Mic2, Play, Loader2, Square, LogOut, Zap, Crown, CreditCard, BarChart3, History } from "lucide-react";
+import { PART_LIMIT, MAX_PARTS, splitText, applyPronunciations, applyPauses, parseDialogue, buildSrt } from "@/lib/textTools";
+import SiteFooter from "@/components/SiteFooter";
+import { extractText } from "@/lib/extractText";
+import { base64ToBytes, bytesToBase64, mp3Blob, audioDuration } from "@/lib/audio";
+import { Captions, FileUp, Download, Mic2, Play, Loader2, Square, LogOut, Zap, Crown, CreditCard, BarChart3, History } from "lucide-react";
 
 const voiceOptions = [
   { id: "alloy", name: "Alloy", description: "Neutral & balanced" },
@@ -24,7 +28,8 @@ const voiceOptions = [
   { id: "shimmer", name: "Shimmer", description: "Clear & gentle" },
 ];
 
-const MAX_TEXT_LENGTH = 4096;
+const MAX_TEXT_LENGTH = PART_LIMIT * MAX_PARTS;
+const MAX_HISTORY_BASE64 = 8_000_000;
 
 const Index = () => {
   const [text, setText] = useState("");
@@ -33,9 +38,16 @@ const Index = () => {
   const [speed, setSpeed] = useState([1]);
   const [isGenerating, setIsGenerating] = useState(false);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
-  const [audioBase64, setAudioBase64] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  const [pronunciations, setPronunciations] = useState(() => {
+    try { return localStorage.getItem("pronunciations") ?? ""; } catch { return ""; }
+  });
+  const [twoVoices, setTwoVoices] = useState(false);
+  const [secondVoice, setSecondVoice] = useState("onyx");
+  const [srt, setSrt] = useState<string | null>(null);
+  const [progress, setProgress] = useState<string | null>(null);
+  const [isReading, setIsReading] = useState(false);
   const { toast } = useToast();
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [searchParams] = useSearchParams();
@@ -48,6 +60,36 @@ const Index = () => {
   const detectedLanguage = useMemo(() => {
     return detectLanguage(text);
   }, [text]);
+
+  useEffect(() => {
+    try { localStorage.setItem("pronunciations", pronunciations); } catch { /* storage unavailable */ }
+  }, [pronunciations]);
+
+  // The pieces that will be sent, one generation each.
+  const segments = useMemo(() => {
+    const prepared = applyPauses(applyPronunciations(text, pronunciations));
+    return twoVoices
+      ? parseDialogue(prepared, selectedVoice, secondVoice)
+      : splitText(prepared).map((part) => ({ text: part, voice: selectedVoice }));
+  }, [text, pronunciations, twoVoices, selectedVoice, secondVoice]);
+
+  const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setIsReading(true);
+    try {
+      setText(await extractText(file));
+    } catch (error) {
+      toast({
+        title: "Could not read the file",
+        description: error instanceof Error ? error.message : "Try another file.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsReading(false);
+    }
+  };
 
   // Auto-select detected language when text changes
   useEffect(() => {
@@ -100,10 +142,19 @@ const Index = () => {
       return;
     }
 
-    if (text.length > MAX_TEXT_LENGTH) {
+    if (text.length > MAX_TEXT_LENGTH || segments.length > MAX_PARTS || segments.length === 0) {
       toast({
-        title: "Text Too Long",
-        description: `Text exceeds ${MAX_TEXT_LENGTH} character limit.`,
+        title: segments.length === 0 ? "Nothing to read" : "Text too long",
+        description: `One run can have up to ${MAX_PARTS} parts of ${PART_LIMIT.toLocaleString()} characters.`,
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (quota && segments.length > quota.remaining) {
+      toast({
+        title: "Not enough generations left",
+        description: `This needs ${segments.length}, and you have ${quota.remaining} left today.`,
         variant: "destructive",
       });
       return;
@@ -119,104 +170,84 @@ const Index = () => {
     }
 
     setIsGenerating(true);
+    setSrt(null);
+
+    const done: { text: string; bytes: Uint8Array }[] = [];
+    let remaining: number | undefined;
 
     try {
-      const response = await fetch(
-        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/text-to-speech`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${session.access_token}`,
-          },
-          body: JSON.stringify({
-            text,
-            voice: selectedVoice,
-            speed: speed[0],
-          }),
-        }
-      );
+      for (let i = 0; i < segments.length; i++) {
+        if (segments.length > 1) setProgress(`Part ${i + 1} of ${segments.length}`);
+        const response = await fetch(
+          `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/text-to-speech`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${session.access_token}`,
+            },
+            body: JSON.stringify({ text: segments[i].text, voice: segments[i].voice, speed: speed[0] }),
+          }
+        );
+        const data = await response.json();
 
-      const data = await response.json();
+        if (response.status === 401) throw new Error("Your session has expired. Please sign in again.");
+        if (response.status === 429) throw new Error(`Daily quota reached (${data.used}/${data.quota}). It resets at midnight UTC.`);
+        if (!response.ok || !data.audioContent) throw new Error(data.error || "Failed to generate speech");
 
-      if (response.status === 401) {
-        toast({
-          title: "Authentication Error",
-          description: "Your session has expired. Please sign in again.",
-          variant: "destructive",
-        });
-        return;
+        done.push({ text: segments[i].text, bytes: base64ToBytes(data.audioContent) });
+        remaining = data.usage?.remaining;
       }
-
-      if (response.status === 403) {
-        toast({
-          title: "Subscription Required",
-          description: data.error || "An active subscription is required.",
-          variant: "destructive",
-        });
-        return;
-      }
-
-      if (response.status === 429) {
-        toast({
-          title: "Daily Quota Exceeded",
-          description: `You've used ${data.used}/${data.quota} generations today. Resets at midnight UTC.`,
-          variant: "destructive",
-        });
-        return;
-      }
-
-      if (!response.ok || !data.audioContent) {
-        throw new Error(data.error || "Failed to generate speech");
-      }
-
-      const byteCharacters = atob(data.audioContent);
-      const byteNumbers = new Array(byteCharacters.length);
-      for (let i = 0; i < byteCharacters.length; i++) {
-        byteNumbers[i] = byteCharacters.charCodeAt(i);
-      }
-      const byteArray = new Uint8Array(byteNumbers);
-      const blob = new Blob([byteArray], { type: "audio/mpeg" });
-      const url = URL.createObjectURL(blob);
-
-      setAudioUrl((prev) => {
-        if (prev) URL.revokeObjectURL(prev);
-        return url;
-      });
-      setAudioBase64(data.audioContent);
-
-      // Save to history
-      const snippet = text.substring(0, 100) + (text.length > 100 ? "..." : "");
-      await supabase.from("tts_history").insert({
-        user_id: user!.id,
-        text_snippet: snippet,
-        full_text: text,
-        voice: selectedVoice,
-        speed: speed[0],
-        language: selectedLanguage,
-        audio_base64: data.audioContent,
-      });
-
-      // Refresh quota after successful generation
-      refetchQuota();
-
-      toast({
-        title: "Speech generated!",
-        description: `Your audio is ready. ${data.usage?.remaining ?? 0} generations remaining today.`,
-      });
     } catch (error) {
       console.error(error);
       toast({
-        title: "Error",
-        description:
-          error instanceof Error
-            ? error.message
-            : "Failed to generate speech. Please try again.",
+        title: done.length ? `Stopped after part ${done.length}` : "Error",
+        description: error instanceof Error ? error.message : "Failed to generate speech. Please try again.",
         variant: "destructive",
       });
-    } finally {
-      setIsGenerating(false);
     }
+
+    // Keep whatever was generated, even if a later part failed.
+    if (done.length) {
+      const blob = mp3Blob(done.map((d) => d.bytes));
+      setAudioUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return URL.createObjectURL(blob);
+      });
+
+      const durations = await Promise.all(done.map((d) => audioDuration(mp3Blob([d.bytes]))));
+      if (durations.every((d) => d > 0)) {
+        setSrt(buildSrt(done.map((d, i) => ({ text: d.text, duration: durations[i] }))));
+      }
+
+      const all = new Uint8Array(done.reduce((n, d) => n + d.bytes.length, 0));
+      done.reduce((offset, d) => (all.set(d.bytes, offset), offset + d.bytes.length), 0);
+      const base64 = bytesToBase64(all);
+      let saved = base64.length <= MAX_HISTORY_BASE64;
+      if (saved) {
+        const { error } = await supabase.from("tts_history").insert({
+          user_id: user!.id,
+          text_snippet: text.substring(0, 100) + (text.length > 100 ? "..." : ""),
+          full_text: text,
+          voice: selectedVoice,
+          speed: speed[0],
+          language: selectedLanguage,
+          audio_base64: base64,
+        });
+        saved = !error;
+      }
+
+      refetchQuota();
+      toast({
+        title: "Speech generated!",
+        description: saved
+          ? `Your audio is ready. ${remaining ?? 0} generations remaining today.`
+          : "Your audio is ready. It is too large for history, so download it now.",
+      });
+    }
+
+    setProgress(null);
+    setIsGenerating(false);
   };
 
   const handleDownload = () => {
@@ -244,7 +275,17 @@ const Index = () => {
     });
   };
 
-  const isOverLimit = text.length > MAX_TEXT_LENGTH;
+  const handleDownloadSrt = () => {
+    if (!srt) return;
+    const url = URL.createObjectURL(new Blob([srt], { type: "text/plain;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `subtitles-${Date.now()}.srt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const isOverLimit = text.length > MAX_TEXT_LENGTH || segments.length > MAX_PARTS;
 
   return (
     <div className="min-h-screen bg-gradient-subtle">
@@ -257,7 +298,7 @@ const Index = () => {
                 <Mic2 className="w-5 h-5 text-primary-foreground" />
               </div>
               <div>
-                <h1 className="text-xl font-bold text-foreground">Mr.Text-to-Speech Studio</h1>
+                <h1 className="text-xl font-bold text-foreground">Text2Voice</h1>
                 <p className="text-xs text-muted-foreground hidden sm:block">
                   Supports Arabic, English, and 50+ languages
                 </p>
@@ -345,6 +386,11 @@ const Index = () => {
             </div>
           )}
 
+          <nav className="sm:hidden flex justify-center gap-6 text-sm text-primary">
+            <Link to="/pricing">Plans and billing</Link>
+            <Link to="/analytics">Analytics</Link>
+          </nav>
+
           {/* Step 1: Text Input */}
           <section className="bg-card rounded-xl p-6 shadow-lg border border-border/50">
             <div className="flex items-center gap-2 mb-4">
@@ -362,8 +408,40 @@ Example: 'مرحباً بكم في تطبيق تحويل النص إلى كلا�
               <p className={`text-sm ${isOverLimit ? "text-destructive font-medium" : "text-muted-foreground"}`}>
                 {text.length.toLocaleString()} / {MAX_TEXT_LENGTH.toLocaleString()} characters
                 {isOverLimit && " (limit exceeded)"}
+                {segments.length > 1 && !isOverLimit && ` · uses ${segments.length} generations`}
               </p>
+              <label className="cursor-pointer text-sm text-primary flex items-center gap-2">
+                {isReading ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileUp className="w-4 h-4" />}
+                Upload PDF, Word or text
+                <input type="file" accept=".pdf,.docx,.txt,.md" className="sr-only" onChange={handleFile} />
+              </label>
             </div>
+            <details className="mt-4 text-sm">
+              <summary className="cursor-pointer text-muted-foreground">Pronunciation, pauses and two voices</summary>
+              <div className="mt-3 space-y-3">
+                <label className="block text-muted-foreground" htmlFor="pronunciations">
+                  Say a word differently, one per line, for example: PhD = P H D
+                </label>
+                <Textarea id="pronunciations" rows={3} value={pronunciations} onChange={(e) => setPronunciations(e.target.value)} />
+                <p className="text-muted-foreground">Type [pause] in your text to add a short break.</p>
+                <label className="flex items-center gap-2 text-foreground">
+                  <input type="checkbox" checked={twoVoices} onChange={(e) => setTwoVoices(e.target.checked)} />
+                  Two-voice dialogue: start lines with A: or B: (each turn uses one generation)
+                </label>
+                {twoVoices && (
+                  <label className="flex items-center gap-2 text-muted-foreground">
+                    Voice B
+                    <select
+                      className="bg-background border border-border rounded-md px-2 py-1 text-foreground"
+                      value={secondVoice}
+                      onChange={(e) => setSecondVoice(e.target.value)}
+                    >
+                      {voiceOptions.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+                    </select>
+                  </label>
+                )}
+              </div>
+            </details>
           </section>
 
           {/* Step 2: Language Selection */}
@@ -457,7 +535,7 @@ Example: 'مرحباً بكم في تطبيق تحويل النص إلى كلا�
               {isGenerating ? (
                 <>
                   <Loader2 className="w-5 h-5 animate-spin" />
-                  Generating Speech...
+                  {progress ? `Generating ${progress.toLowerCase()}...` : "Generating Speech..."}
                 </>
               ) : !canGenerateSpeech ? (
                 "Language not supported for speech"
@@ -526,6 +604,12 @@ Example: 'مرحباً بكم في تطبيق تحويل النص إلى كلا�
                 <Download className="w-5 h-5" />
                 Download MP3
               </Button>
+              {srt && (
+                <Button onClick={handleDownloadSrt} variant="outline" className="w-full mt-3" size="lg">
+                  <Captions className="w-5 h-5" />
+                  Subtitles (SRT, estimated)
+                </Button>
+              )}
             </section>
           )}
 
@@ -547,6 +631,7 @@ Example: 'مرحباً بكم في تطبيق تحويل النص إلى كلا�
           </section>
         </div>
       </main>
+      <SiteFooter />
     </div>
   );
 };

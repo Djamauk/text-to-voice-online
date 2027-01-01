@@ -136,32 +136,27 @@ async function handleSubscriptionChange(
     return;
   }
   
-  const userId = await getUserIdByEmail(supabaseClient, email);
+  const userId = subscription.metadata?.user_id || await getUserIdByEmail(supabaseClient, email);
   if (!userId) return;
   
   const productId = subscription.items.data[0]?.price?.product as string;
-  const tierInfo = PRODUCT_TIERS[productId] || { plan: "free", dailyQuota: 10 };
-  
-  const status = subscription.status === "active" ? "active" : 
-                 subscription.status === "canceled" ? "cancelled" : "expired";
-  
-  const subscriptionEnd = new Date(subscription.current_period_end * 1000).toISOString();
-  
+  const paid = subscription.status === "active" || subscription.status === "trialing";
+  const tierInfo = (paid && PRODUCT_TIERS[productId]) || { plan: "free", dailyQuota: 10 };
+  const periodEnd = ((subscription.items.data[0] as any)?.current_period_end ?? (subscription as any).current_period_end);
+
   const { error } = await supabaseClient
     .from("subscriptions")
     .upsert({
       user_id: userId,
       plan: tierInfo.plan,
-      status: status,
+      status: "active",
       daily_quota: tierInfo.dailyQuota,
-      expires_at: subscriptionEnd,
+      expires_at: tierInfo.plan === "free" || !periodEnd ? null : new Date(periodEnd * 1000).toISOString(),
     }, { onConflict: "user_id" });
-  
-  if (error) {
-    logStep("Error updating subscription", { error: error.message });
-  } else {
-    logStep("Subscription updated", { userId, plan: tierInfo.plan, status });
-  }
+
+  // Throwing makes Stripe retry the event.
+  if (error) throw new Error(`Error updating subscription: ${error.message}`);
+  logStep("Subscription updated", { userId, plan: tierInfo.plan });
 }
 
 async function handleSubscriptionCancelled(
@@ -177,7 +172,7 @@ async function handleSubscriptionCancelled(
   const email = customer.email;
   if (!email) return;
   
-  const userId = await getUserIdByEmail(supabaseClient, email);
+  const userId = subscription.metadata?.user_id || await getUserIdByEmail(supabaseClient, email);
   if (!userId) return;
   
   // Revert to free plan
@@ -186,16 +181,13 @@ async function handleSubscriptionCancelled(
     .upsert({
       user_id: userId,
       plan: "free",
-      status: "cancelled",
+      status: "active",
       daily_quota: 10,
       expires_at: null,
     }, { onConflict: "user_id" });
   
-  if (error) {
-    logStep("Error cancelling subscription", { error: error.message });
-  } else {
-    logStep("Subscription cancelled, reverted to free", { userId });
-  }
+  if (error) throw new Error(`Error cancelling subscription: ${error.message}`);
+  logStep("Subscription cancelled, reverted to free", { userId });
 }
 
 async function handlePaymentFailed(

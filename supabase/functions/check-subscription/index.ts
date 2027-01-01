@@ -50,7 +50,12 @@ serve(async (req) => {
     const stripe = new Stripe(stripeKey, { apiVersion: "2025-08-27.basil" });
     const customers = await stripe.customers.list({ email: user.email, limit: 1 });
     
+    const downgrade = () => supabaseClient.from("subscriptions")
+      .update({ plan: "free", status: "active", daily_quota: 10, expires_at: null })
+      .eq("user_id", user.id).in("plan", ["basic", "pro"]);
+
     if (customers.data.length === 0) {
+      await downgrade();
       logStep("No customer found, returning unsubscribed state");
       return new Response(JSON.stringify({ 
         subscribed: false,
@@ -79,7 +84,7 @@ serve(async (req) => {
 
     if (hasActiveSub) {
       const subscription = subscriptions.data[0];
-      subscriptionEnd = new Date(subscription.current_period_end * 1000).toISOString();
+      subscriptionEnd = new Date(subscription.items.data[0].current_period_end * 1000).toISOString();
       productId = subscription.items.data[0].price.product as string;
       
       const tierInfo = PRODUCT_TIERS[productId];
@@ -114,6 +119,7 @@ serve(async (req) => {
       }
     } else {
       logStep("No active subscription found");
+      await downgrade();
     }
 
     return new Response(JSON.stringify({

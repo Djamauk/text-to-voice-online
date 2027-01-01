@@ -85,7 +85,7 @@ const ResetPassword = () => {
             <div className="w-10 h-10 rounded-lg bg-gradient-primary flex items-center justify-center shadow-glow">
               <Mic2 className="w-5 h-5 text-primary-foreground" />
             </div>
-            <h1 className="text-2xl font-bold text-foreground">Mr.Text-to-Speech Studio</h1>
+            <h1 className="text-2xl font-bold text-foreground">Text2Voice</h1>
           </div>
         </div>
       </header>

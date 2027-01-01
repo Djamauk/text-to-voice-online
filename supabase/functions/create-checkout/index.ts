@@ -12,6 +12,9 @@ const logStep = (step: string, details?: any) => {
   console.log(`[CREATE-CHECKOUT] ${step}${detailsStr}`);
 };
 
+const ALLOWED_ORIGINS = ["https://www.text2voice.store", "https://text2voice.store", "http://localhost:8080"];
+const safeOrigin = (o: string | null) => (o && ALLOWED_ORIGINS.includes(o) ? o : ALLOWED_ORIGINS[0]);
+
 serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
@@ -26,7 +29,8 @@ serve(async (req) => {
     logStep("Function started");
 
     const { priceId } = await req.json();
-    if (!priceId) throw new Error("Price ID is required");
+    const PRICES = ["price_1RTjemQKIexyPqtY5vw6d6jP", "price_1Sb8jHBxWSUyUDC7i9EzaUJj"];
+    if (!PRICES.includes(priceId)) throw new Error("Unknown plan");
     logStep("Price ID received", { priceId });
 
     const authHeader = req.headers.get("Authorization")!;
@@ -47,7 +51,7 @@ serve(async (req) => {
       logStep("No existing customer, will create during checkout");
     }
 
-    const origin = req.headers.get("origin") || "http://localhost:3000";
+    const origin = safeOrigin(req.headers.get("origin"));
     const session = await stripe.checkout.sessions.create({
       customer: customerId,
       customer_email: customerId ? undefined : user.email,
@@ -58,6 +62,8 @@ serve(async (req) => {
         },
       ],
       mode: "subscription",
+      client_reference_id: user.id,
+      subscription_data: { metadata: { user_id: user.id } },
       success_url: `${origin}/?checkout=success`,
       cancel_url: `${origin}/?checkout=canceled`,
     });

@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,7 +15,7 @@ const authSchema = z.object({
 });
 
 const Auth = () => {
-  const [isLogin, setIsLogin] = useState(true);
+  const [isLogin, setIsLogin] = useState(() => new URLSearchParams(window.location.search).get("mode") !== "signup");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -116,7 +116,7 @@ const Auth = () => {
             <div className="w-10 h-10 rounded-lg bg-gradient-primary flex items-center justify-center shadow-glow">
               <Mic2 className="w-5 h-5 text-primary-foreground" />
             </div>
-            <h1 className="text-2xl font-bold text-foreground">Mr.Text-to-Speech Studio</h1>
+            <h1 className="text-2xl font-bold text-foreground">Text2Voice</h1>
           </div>
         </div>
       </header>
@@ -211,6 +211,10 @@ const Auth = () => {
               </button>
             </div>
 
+            <p className="mt-6 text-center text-xs text-muted-foreground">
+              By creating an account you agree to the <Link to="/terms" className="underline">terms</Link> and{" "}
+              <Link to="/privacy" className="underline">privacy policy</Link>.
+            </p>
             <ForgotPasswordDialog open={showForgotPassword} onOpenChange={setShowForgotPassword} />
           </div>
         </div>
