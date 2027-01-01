@@ -5,7 +5,7 @@ import { useAuth } from "@/contexts/AuthContext";
 interface SubscriptionInfo {
   subscribed: boolean;
   plan: string;
-  dailyQuota: number;
+  characterLimit: number;
   productId: string | null;
   subscriptionEnd: string | null;
 }
@@ -27,7 +27,7 @@ export const useSubscription = () => {
       setSubscription({
         subscribed: data.subscribed,
         plan: data.plan,
-        dailyQuota: data.dailyQuota,
+        characterLimit: data.characterLimit,
         productId: null,
         subscriptionEnd: data.subscriptionEnd,
       });
@@ -35,8 +35,8 @@ export const useSubscription = () => {
       console.error("Error checking subscription:", error);
       setSubscription({
         subscribed: false,
-        plan: "free",
-        dailyQuota: 10,
+        plan: "trial",
+        characterLimit: 10000,
         productId: null,
         subscriptionEnd: null,
       });

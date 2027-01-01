@@ -1,11 +1,13 @@
 import Stripe from "stripe";
 import { pool } from "./db.js";
 
-export const FREE = { plan: "free", dailyQuota: 10 };
+// Limits are in characters, because that is what the voice service charges for.
+export const TRIAL = { days: 7, characters: 10_000 };
+export const LIMITS: Record<string, number> = { basic: 300_000, pro: 800_000 };
 
-const PRODUCTS: Record<string, { plan: string; dailyQuota: number }> = {
-  prod_TXmTgQzLwmOiLB: { plan: "basic", dailyQuota: 25 },
-  prod_TYFDweWbwljLnd: { plan: "pro", dailyQuota: 50 },
+const PRODUCTS: Record<string, string> = {
+  prod_TXmTgQzLwmOiLB: "basic",
+  prod_TYFDweWbwljLnd: "pro",
 };
 export const PRICES = ["price_1SagukBxWSUyUDC7A7keoiwt", "price_1Sb8jHBxWSUyUDC7i9EzaUJj"];
 
@@ -17,13 +19,31 @@ export const stripeClient = () => {
 
 export async function planFor(userId: string) {
   const { rows } = await pool.query(
-    `SELECT plan, daily_quota, expires_at FROM subscriptions
-     WHERE user_id = $1 AND (expires_at IS NULL OR expires_at > now() - interval '3 days')`,
-    [userId],
+    `SELECT plan, expires_at FROM subscriptions
+     WHERE user_id = $1 AND plan = ANY($2) AND (expires_at IS NULL OR expires_at > now() - interval '3 days')`,
+    [userId, Object.keys(LIMITS)],
   );
-  return rows[0]
-    ? { plan: rows[0].plan as string, dailyQuota: rows[0].daily_quota as number, expiresAt: rows[0].expires_at }
-    : { ...FREE, expiresAt: null };
+  if (rows[0]) {
+    const renewsAt: Date | null = rows[0].expires_at;
+    // The allowance covers the billing month that ends at the renewal date.
+    const since = new Date(renewsAt ?? Date.now());
+    if (renewsAt) since.setUTCMonth(since.getUTCMonth() - 1);
+    else since.setUTCDate(1);
+    return { plan: rows[0].plan as string, limit: LIMITS[rows[0].plan], since, renewsAt, trialEndsAt: null };
+  }
+  // The trial is one allowance for the whole account, so it counts all use ever.
+  const user = await pool.query('SELECT "createdAt" FROM "user" WHERE id = $1', [userId]);
+  const trialEndsAt = new Date(new Date(user.rows[0].createdAt).getTime() + TRIAL.days * 86_400_000);
+  const limit = trialEndsAt.getTime() > Date.now() ? TRIAL.characters : 0;
+  return { plan: "trial", limit, since: new Date(0), renewsAt: null, trialEndsAt };
+}
+
+export async function charactersUsed(userId: string, since: Date, db: Pick<typeof pool, "query"> = pool) {
+  const { rows } = await db.query(
+    `SELECT COALESCE(SUM(characters_used), 0)::int AS used FROM usage
+     WHERE user_id = $1 AND usage_date >= ($2::timestamptz AT TIME ZONE 'UTC')::date`,
+    [userId, since]);
+  return rows[0].used as number;
 }
 
 export async function customerFor(user: { id: string; email: string; emailVerified: boolean }) {
@@ -41,13 +61,13 @@ export async function saveSubscription(userId: string, subscription: Stripe.Subs
   const product = PRODUCTS[item?.price?.product as string];
   if (!product) return;
   const paid = subscription.status === "active" || subscription.status === "trialing";
-  const tier = paid ? product : FREE;
+  const plan = paid ? product : "trial";
   const end = item?.current_period_end ?? (subscription as any).current_period_end;
   await pool.query(
     `INSERT INTO subscriptions (user_id, plan, daily_quota, stripe_customer_id, expires_at)
      VALUES ($1, $2, $3, $4, $5)
      ON CONFLICT (user_id) DO UPDATE SET plan = $2, daily_quota = $3, stripe_customer_id = $4, expires_at = $5`,
-    [userId, tier.plan, tier.dailyQuota, subscription.customer as string,
-      tier === FREE || !end ? null : new Date(end * 1000)],
+    [userId, plan, LIMITS[plan] ?? 0, subscription.customer as string,
+      !paid || !end ? null : new Date(end * 1000)],
   );
 }

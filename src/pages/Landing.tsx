@@ -36,9 +36,9 @@ const Landing = () => (
       <section className="text-center py-16">
         <h1 className="text-4xl sm:text-5xl font-bold text-foreground mb-4">Turn your text into natural-sounding speech</h1>
         <p className="text-lg text-muted-foreground mb-8">
-          Paste text or upload a document, choose a voice and download the MP3. 10 free generations a day.
+          Paste text or upload a document, choose a voice and download the MP3. Try it free for 7 days with 10,000 characters.
         </p>
-        <Button asChild variant="studio" size="lg"><Link to="/auth?mode=signup">Create a free account</Link></Button>
+        <Button asChild variant="studio" size="lg"><Link to="/auth?mode=signup">Start your free trial</Link></Button>
       </section>
 
       <section className="mb-16">
@@ -67,7 +67,7 @@ const Landing = () => (
 
       <section className="text-center mb-16">
         <h2 className="text-2xl font-semibold text-foreground mb-2">Simple pricing</h2>
-        <p className="text-muted-foreground mb-4">Free: 10 generations a day. Basic: $9.99 a month for 20. Pro: $24.99 a month for 50.</p>
+        <p className="text-muted-foreground mb-4">Free 7-day trial. Basic: $9.99 a month for 300,000 characters. Pro: $24.99 a month for 800,000.</p>
         <Button asChild variant="outline"><Link to="/pricing">See plans</Link></Button>
       </section>
     </main>

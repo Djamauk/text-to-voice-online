@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import type Stripe from "stripe";
 import { auth, emailEnabled } from "./auth.js";
 import { pool } from "./db.js";
-import { PRICES, customerFor, planFor, saveSubscription, stripeClient } from "./billing.js";
+import { LIMITS, PRICES, charactersUsed, customerFor, planFor, saveSubscription, stripeClient } from "./billing.js";
 import { synthesize as gatewaySpeech } from "./speech.js";
 
 const VOICES = ["alloy", "echo", "fable", "onyx", "nova", "shimmer"];
@@ -84,16 +84,14 @@ export function createApp(synthesize = gatewaySpeech) {
   });
 
   app.get("/subscription", async (c) => {
-    const { plan, dailyQuota, expiresAt } = await planFor(c.var.user.id);
-    return c.json({ subscribed: plan !== "free", plan, dailyQuota, subscriptionEnd: expiresAt });
+    const { plan, limit, renewsAt, trialEndsAt } = await planFor(c.var.user.id);
+    return c.json({ subscribed: plan !== "trial", plan, characterLimit: limit, subscriptionEnd: renewsAt, trialEndsAt });
   });
 
   app.get("/quota", async (c) => {
-    const { plan, dailyQuota } = await planFor(c.var.user.id);
-    const { rows } = await pool.query(
-      "SELECT generation_count FROM usage WHERE user_id = $1 AND usage_date = CURRENT_DATE", [c.var.user.id]);
-    const used = rows[0]?.generation_count ?? 0;
-    return c.json({ has_subscription: true, plan, used, quota: dailyQuota, remaining: Math.max(dailyQuota - used, 0) });
+    const { plan, limit, since } = await planFor(c.var.user.id);
+    const used = await charactersUsed(c.var.user.id, since);
+    return c.json({ plan, used, quota: limit, remaining: Math.max(limit - used, 0) });
   });
 
   app.get("/usage", async (c) => {
@@ -112,15 +110,34 @@ export function createApp(synthesize = gatewaySpeech) {
     if (typeof speed !== "number" || speed < 0.25 || speed > 4) return c.json({ error: "Invalid speed" }, 400);
 
     const userId = c.var.user.id;
-    const { dailyQuota } = await planFor(userId);
-    await pool.query(
-      "INSERT INTO usage (user_id, usage_date) VALUES ($1, CURRENT_DATE) ON CONFLICT DO NOTHING", [userId]);
-    // One statement, so parallel requests cannot pass the limit.
-    const counted = await pool.query(
-      `UPDATE usage SET generation_count = generation_count + 1, characters_used = characters_used + $2
-       WHERE user_id = $1 AND usage_date = CURRENT_DATE AND generation_count < $3 RETURNING generation_count`,
-      [userId, text.length, dailyQuota]);
-    if (!counted.rows[0]) return c.json({ error: "Daily quota reached. It resets at midnight UTC." }, 429);
+    const { plan, limit, since } = await planFor(userId);
+    // A lock per user, so parallel requests cannot pass the limit.
+    const db = await pool.connect();
+    let remaining: number;
+    try {
+      await db.query("BEGIN");
+      await db.query("SELECT pg_advisory_xact_lock(hashtext($1))", [userId]);
+      remaining = limit - (await charactersUsed(userId, since, db)) - text.length;
+      if (remaining >= 0) {
+        await db.query(
+          `INSERT INTO usage (user_id, usage_date, generation_count, characters_used) VALUES ($1, CURRENT_DATE, 1, $2)
+           ON CONFLICT (user_id, usage_date) DO UPDATE
+           SET generation_count = usage.generation_count + 1, characters_used = usage.characters_used + $2`,
+          [userId, text.length]);
+      }
+      await db.query("COMMIT");
+    } catch (error) {
+      await db.query("ROLLBACK");
+      throw error;
+    } finally {
+      db.release();
+    }
+    if (remaining < 0) {
+      const error = plan === "trial"
+        ? "Your free trial does not cover this. Choose Basic or Pro to continue."
+        : "This is more than the characters left on your plan this month.";
+      return c.json({ error }, 429);
+    }
 
     let audio: Uint8Array;
     try {
@@ -160,7 +177,7 @@ export function createApp(synthesize = gatewaySpeech) {
     });
     return c.body(stream, 200, {
       "Content-Type": "audio/mpeg",
-      "X-Remaining": String(dailyQuota - counted.rows[0].generation_count),
+      "X-Remaining": String(remaining),
       "X-History-Id": savedId,
     });
   });
@@ -198,7 +215,7 @@ export function createApp(synthesize = gatewaySpeech) {
     const user = c.var.user;
     const customer = await customerFor(user);
     // A second checkout would bill a subscriber twice, so send them to manage the plan they have.
-    if (customer && (await planFor(user.id)).plan !== "free") {
+    if (customer && (await planFor(user.id)).plan in LIMITS) {
       const portal = await stripeClient().billingPortal.sessions.create({ customer, return_url: SITE });
       return c.json({ url: portal.url });
     }

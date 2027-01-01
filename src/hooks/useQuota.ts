@@ -3,8 +3,7 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 
 interface QuotaInfo {
-  has_subscription: boolean;
-  plan?: string;
+  plan: string;
   used: number;
   quota: number;
   remaining: number;

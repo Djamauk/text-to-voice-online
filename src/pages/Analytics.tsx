@@ -125,13 +125,13 @@ const Analytics = () => {
               <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
                 <Zap className="w-5 h-5 text-primary" />
               </div>
-              <span className="text-sm text-muted-foreground">Today's Usage</span>
+              <span className="text-sm text-muted-foreground">Characters left</span>
             </div>
             <div className="text-3xl font-bold text-foreground">
-              {quota ? `${quota.used}/${quota.quota}` : "0/0"}
+              {quota ? quota.remaining.toLocaleString() : "0"}
             </div>
             <p className="text-sm text-muted-foreground mt-1">
-              {quota ? `${quota.remaining} remaining` : "Loading..."}
+              {quota ? `of ${quota.quota.toLocaleString()}` : "Loading..."}
             </p>
           </div>
 
@@ -144,10 +144,10 @@ const Analytics = () => {
               <span className="text-sm text-muted-foreground">Current Plan</span>
             </div>
             <div className="text-3xl font-bold text-foreground capitalize">
-              {subscription?.plan || "Free"}
+              {subscription?.plan || "Trial"}
             </div>
             <p className="text-sm text-muted-foreground mt-1">
-              {subscription?.dailyQuota || 10} daily limit
+              {(subscription?.characterLimit ?? 0).toLocaleString()} characters{subscription?.subscribed ? " a month" : ""}
             </p>
           </div>
 
@@ -220,11 +220,10 @@ const Analytics = () => {
           {subscription && !subscription.subscribed && (
             <div className="bg-gradient-to-br from-primary/20 to-primary/5 rounded-xl p-6 border border-primary/20">
               <h3 className="text-lg font-semibold text-foreground mb-2">
-                Unlock More Generations
+                Get more characters
               </h3>
               <p className="text-muted-foreground mb-4">
-                You're on the Free plan with {subscription.dailyQuota} daily generations. 
-                Upgrade to get up to 50 generations per day!
+                You're on the free trial. Basic gives 300,000 characters a month and Pro gives 800,000.
               </p>
               <Link to="/pricing">
                 <Button variant="studio">
@@ -248,9 +247,9 @@ const Analytics = () => {
                   </span>
                 </div>
                 <div className="flex justify-between items-center p-3 bg-secondary/30 rounded-lg">
-                  <span className="text-muted-foreground">Daily Limit</span>
+                  <span className="text-muted-foreground">Monthly allowance</span>
                   <span className="font-semibold text-foreground">
-                    {subscription.dailyQuota} generations
+                    {subscription.characterLimit.toLocaleString()} characters
                   </span>
                 </div>
                 {subscription.subscriptionEnd && (

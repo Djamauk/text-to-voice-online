@@ -8,27 +8,13 @@ import { useSubscription } from "@/hooks/useSubscription";
 import { Check, Mic2, ArrowLeft, Loader2, Crown, Zap, Star } from "lucide-react";
 
 const PLANS = {
-  free: {
-    name: "Free",
-    price: "$0",
-    period: "forever",
-    dailyQuota: 10,
-    features: [
-      "10 generations per day",
-      "All 6 AI voices",
-      "50+ languages",
-      "MP3 downloads",
-    ],
-    priceId: null,
-    highlighted: false,
-  },
   basic: {
     name: "Basic",
     price: "$9.99",
     period: "month",
-    dailyQuota: 25,
+    characters: "300,000",
     features: [
-      "25 generations per day",
+      "300,000 characters a month",
       "All 6 AI voices",
       "50+ languages",
       "MP3 downloads",
@@ -40,9 +26,9 @@ const PLANS = {
     name: "Pro",
     price: "$24.99",
     period: "month",
-    dailyQuota: 50,
+    characters: "800,000",
     features: [
-      "50 generations per day",
+      "800,000 characters a month",
       "All 6 AI voices",
       "50+ languages",
       "MP3 downloads",
@@ -61,8 +47,7 @@ const Pricing = () => {
 
   const handleSubscribe = async (planKey: string) => {
     const plan = PLANS[planKey as keyof typeof PLANS];
-    if (!plan.priceId) return;
-
+    
     if (!user) {
       toast({
         title: "Sign in required",
@@ -112,7 +97,7 @@ const Pricing = () => {
     }
   };
 
-  const currentPlan = subscription?.plan || "free";
+  const currentPlan = subscription?.plan || "trial";
 
   return (
     <div className="min-h-screen bg-gradient-subtle">
@@ -147,7 +132,7 @@ const Pricing = () => {
             Choose Your Plan
           </h2>
           <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-            Unlock more daily generations with our subscription plans.
+            Start with a free 7-day trial of 10,000 characters, no card needed. Then choose Basic or Pro.
           </p>
         </div>
 
@@ -179,12 +164,10 @@ const Pricing = () => {
         )}
 
         {/* Pricing Cards */}
-        <div className="grid md:grid-cols-3 gap-6">
+        <div className="grid md:grid-cols-2 gap-6 max-w-3xl mx-auto">
           {Object.entries(PLANS).map(([key, plan]) => {
             const isCurrentPlan = currentPlan === key;
-            const isUpgrade = 
-              (currentPlan === "free" && key !== "free") ||
-              (currentPlan === "basic" && key === "pro");
+            const isUpgrade = currentPlan === "basic" && key === "pro";
 
             return (
               <div
@@ -219,7 +202,7 @@ const Pricing = () => {
                   </div>
                   <div className="mt-2 flex items-center justify-center gap-1 text-primary">
                     <Zap className="w-4 h-4" />
-                    <span className="font-semibold">{plan.dailyQuota} generations/day</span>
+                    <span className="font-semibold">{plan.characters} characters/month</span>
                   </div>
                 </div>
 
@@ -235,7 +218,7 @@ const Pricing = () => {
                 <Button
                   className="w-full"
                   variant={plan.highlighted ? "studio" : isCurrentPlan ? "secondary" : "outline"}
-                  disabled={isCurrentPlan || loadingPlan === key || !plan.priceId}
+                  disabled={isCurrentPlan || loadingPlan === key}
                   onClick={() => handleSubscribe(key)}
                 >
                   {loadingPlan === key ? (
@@ -244,10 +227,8 @@ const Pricing = () => {
                     "Current Plan"
                   ) : isUpgrade ? (
                     "Upgrade"
-                  ) : plan.priceId ? (
-                    "Subscribe"
                   ) : (
-                    "Free Forever"
+                    "Subscribe"
                   )}
                 </Button>
               </div>

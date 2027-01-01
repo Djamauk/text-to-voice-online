@@ -149,10 +149,11 @@ const Index = () => {
       return;
     }
 
-    if (quota && segments.length > quota.remaining) {
+    const needed = segments.reduce((sum, s) => sum + s.text.length, 0);
+    if (quota && needed > quota.remaining) {
       toast({
-        title: "Not enough generations left",
-        description: `This needs ${segments.length}, and you have ${quota.remaining} left today.`,
+        title: "Not enough characters left",
+        description: `This needs ${needed.toLocaleString()}, and you have ${quota.remaining.toLocaleString()} left.`,
         variant: "destructive",
       });
       return;
@@ -226,7 +227,7 @@ const Index = () => {
       toast({
         title: "Speech generated!",
         description: saved
-          ? `Your audio is ready. ${remaining} generations remaining today.`
+          ? `Your audio is ready. ${remaining.toLocaleString()} characters left.`
           : "Your audio is ready. It is too large for history, so download it now.",
       });
     }
@@ -329,8 +330,8 @@ const Index = () => {
                 <div className="hidden sm:flex items-center gap-2 bg-secondary/50 px-3 py-1.5 rounded-lg">
                   <Zap className="w-4 h-4 text-primary" />
                   <span className="text-sm text-foreground">
-                    <span className="font-semibold">{quota.remaining}</span>
-                    <span className="text-muted-foreground">/{quota.quota} today</span>
+                    <span className="font-semibold">{quota.remaining.toLocaleString()}</span>
+                    <span className="text-muted-foreground"> characters left</span>
                   </span>
                 </div>
               )}
@@ -362,11 +363,11 @@ const Index = () => {
             <div className="sm:hidden bg-card rounded-lg p-4 border border-border/50 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Zap className="w-5 h-5 text-primary" />
-                <span className="text-sm font-medium text-foreground">Daily Quota</span>
+                <span className="text-sm font-medium text-foreground">Characters left</span>
               </div>
               <div className="text-right">
-                <span className="text-lg font-bold text-foreground">{quota.remaining}</span>
-                <span className="text-sm text-muted-foreground"> / {quota.quota}</span>
+                <span className="text-lg font-bold text-foreground">{quota.remaining.toLocaleString()}</span>
+                <span className="text-sm text-muted-foreground"> / {quota.quota.toLocaleString()}</span>
               </div>
             </div>
           )}
@@ -393,7 +394,6 @@ Example: 'مرحباً بكم في تطبيق تحويل النص إلى كلا�
               <p className={`text-sm ${isOverLimit ? "text-destructive font-medium" : "text-muted-foreground"}`}>
                 {text.length.toLocaleString()} / {MAX_TEXT_LENGTH.toLocaleString()} characters
                 {isOverLimit && " (limit exceeded)"}
-                {segments.length > 1 && !isOverLimit && ` · uses ${segments.length} generations`}
               </p>
               <label className="cursor-pointer text-sm text-primary flex items-center gap-2">
                 {isReading ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileUp className="w-4 h-4" />}
@@ -411,7 +411,7 @@ Example: 'مرحباً بكم في تطبيق تحويل النص إلى كلا�
                 <p className="text-muted-foreground">Type [pause] in your text to add a short break.</p>
                 <label className="flex items-center gap-2 text-foreground">
                   <input type="checkbox" checked={twoVoices} onChange={(e) => setTwoVoices(e.target.checked)} />
-                  Two-voice dialogue: start lines with A: or B: (each turn uses one generation)
+                  Two-voice dialogue: start lines with A: or B:
                 </label>
                 {twoVoices && (
                   <label className="flex items-center gap-2 text-muted-foreground">
@@ -525,7 +525,7 @@ Example: 'مرحباً بكم في تطبيق تحويل النص إلى كلا�
               ) : !canGenerateSpeech ? (
                 "Language not supported for speech"
               ) : quota?.remaining === 0 ? (
-                "Daily quota reached"
+                "No characters left"
               ) : (
                 <>
                   <Play className="w-5 h-5" />
@@ -536,12 +536,14 @@ Example: 'مرحباً بكم في تطبيق تحويل النص إلى كلا�
             {quota?.remaining === 0 && (
               <div className="text-center mt-3">
                 <p className="text-sm text-muted-foreground mb-2">
-                  Your daily quota resets at midnight UTC.
+                  {quota.plan === "trial"
+                    ? "Your free trial has ended or is used up."
+                    : "Your characters renew on your next billing date."}
                 </p>
                 <Link to="/pricing">
                   <Button variant="outline" size="sm">
                     <Crown className="w-4 h-4 mr-2" />
-                    Upgrade for more generations
+                    {quota.plan === "trial" ? "Choose a plan" : "See plans"}
                   </Button>
                 </Link>
               </div>
