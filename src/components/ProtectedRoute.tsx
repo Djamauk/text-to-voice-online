@@ -8,7 +8,7 @@ interface ProtectedRouteProps {
 }
 
 const ProtectedRoute = ({ children }: ProtectedRouteProps) => {
-  const { user, loading } = useAuth();
+  const { user, loading, emailEnabled } = useAuth();
 
   if (loading) {
     return (
@@ -23,7 +23,7 @@ const ProtectedRoute = ({ children }: ProtectedRouteProps) => {
   }
 
   // Check if email is verified
-  if (!user.email_confirmed_at) {
+  if (emailEnabled && !user.emailVerified) {
     return <EmailVerificationBanner email={user.email || ""} />;
   }
 

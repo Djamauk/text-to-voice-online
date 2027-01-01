@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
-import { supabase } from "@/integrations/supabase/client";
+import { authClient } from "@/lib/api";
 import { Mail, Loader2, CheckCircle } from "lucide-react";
 
 interface EmailVerificationBannerProps {
@@ -16,13 +16,7 @@ const EmailVerificationBanner = ({ email }: EmailVerificationBannerProps) => {
   const handleResendVerification = async () => {
     setIsSending(true);
     try {
-      const { error } = await supabase.auth.resend({
-        type: "signup",
-        email,
-        options: {
-          emailRedirectTo: `${window.location.origin}/`,
-        },
-      });
+      const { error } = await authClient.sendVerificationEmail({ email, callbackURL: "/" });
 
       if (error) throw error;
 

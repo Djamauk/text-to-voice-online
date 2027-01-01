@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { authClient } from "@/lib/api";
+import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -16,6 +17,7 @@ export const ForgotPasswordDialog = ({ open, onOpenChange }: ForgotPasswordDialo
   const [email, setEmail] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const { toast } = useToast();
+  const { emailEnabled } = useAuth();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -23,10 +25,8 @@ export const ForgotPasswordDialog = ({ open, onOpenChange }: ForgotPasswordDialo
 
     setIsSubmitting(true);
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}/reset-password`,
-      });
-      if (error) throw error;
+      const { error } = await authClient.requestPasswordReset({ email, redirectTo: "/reset-password" });
+      if (error) throw new Error(error.message);
 
       toast({
         title: "Reset Link Sent",
@@ -49,14 +49,18 @@ export const ForgotPasswordDialog = ({ open, onOpenChange }: ForgotPasswordDialo
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Reset Password</DialogTitle>
-          <DialogDescription>Enter your email and we'll send you a reset link.</DialogDescription>
+          <DialogDescription>
+            {emailEnabled
+              ? "Enter your email and we'll send you a reset link."
+              : "Reset emails are not available yet. Write to saiddirie@enatingal.com for help."}
+          </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="reset-email">Email</Label>
             <Input id="reset-email" type="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
           </div>
-          <Button type="submit" variant="studio" className="w-full" disabled={isSubmitting || !email}>
+          <Button type="submit" variant="studio" className="w-full" disabled={isSubmitting || !email || !emailEnabled}>
             {isSubmitting ? <><Loader2 className="w-4 h-4 animate-spin" />Sending...</> : "Send Reset Link"}
           </Button>
         </form>

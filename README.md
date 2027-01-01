@@ -2,8 +2,8 @@
 
 Text to speech web app: https://www.text2voice.store
 
-- Front end: Vite, React, TypeScript (hosted on Vercel; pushes to `main` deploy).
-- Back end: Supabase (auth, database, edge functions), Stripe, OpenAI TTS.
-- Vercel does not deploy `supabase/`. Run new migrations and deploy changed functions in Supabase separately, then set `SAMPLES_LIVE` to `true` in `src/pages/Landing.tsx`.
+Everything runs on Vercel: website, API (`api/`, `server/`), database (Neon from the Vercel Marketplace) and speech (AI Gateway). Stripe takes payments.
 
-Local: `npm install`, then `npm run dev`.
+Set up: run `db/auth-tables.sql` then `db/app-tables.sql` on a new database, and set the variables in `.env.example`.
+
+Local: `npm run dev`, with the API served on port 3000.

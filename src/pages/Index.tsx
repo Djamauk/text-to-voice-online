@@ -12,11 +12,10 @@ import { detectLanguage, isLanguageSupported, getUnsupportedMessage } from "@/li
 import { VoicePreview } from "@/components/VoicePreview";
 import { AudioHistory } from "@/components/AudioHistory";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { supabase } from "@/integrations/supabase/client";
 import { PART_LIMIT, MAX_PARTS, splitText, applyPronunciations, applyPauses, parseDialogue, buildSrt } from "@/lib/textTools";
 import SiteFooter from "@/components/SiteFooter";
 import { extractText } from "@/lib/extractText";
-import { base64ToBytes, bytesToBase64, mp3Blob, audioDuration } from "@/lib/audio";
+import { mp3Blob, audioDuration } from "@/lib/audio";
 import { Captions, FileUp, Download, Mic2, Play, Loader2, Square, LogOut, Zap, Crown, CreditCard, BarChart3, History } from "lucide-react";
 
 const voiceOptions = [
@@ -29,7 +28,6 @@ const voiceOptions = [
 ];
 
 const MAX_TEXT_LENGTH = PART_LIMIT * MAX_PARTS;
-const MAX_HISTORY_BASE64 = 8_000_000;
 
 const Index = () => {
   const [text, setText] = useState("");
@@ -52,7 +50,7 @@ const Index = () => {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [searchParams] = useSearchParams();
   
-  const { user, session, signOut } = useAuth();
+  const { user, signOut } = useAuth();
   const { quota, refetchQuota } = useQuota();
   const { subscription, refetchSubscription } = useSubscription();
 
@@ -160,7 +158,7 @@ const Index = () => {
       return;
     }
 
-    if (!session?.access_token) {
+    if (!user) {
       toast({
         title: "Authentication Required",
         description: "Please sign in to generate speech.",
@@ -173,30 +171,34 @@ const Index = () => {
     setSrt(null);
 
     const done: { text: string; bytes: Uint8Array }[] = [];
-    let remaining: number | undefined;
+    let remaining = 0;
+    let historyId = "";
+    let saved = true;
 
     try {
       for (let i = 0; i < segments.length; i++) {
         if (segments.length > 1) setProgress(`Part ${i + 1} of ${segments.length}`);
-        const response = await fetch(
-          `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/text-to-speech`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${session.access_token}`,
-            },
-            body: JSON.stringify({ text: segments[i].text, voice: segments[i].voice, speed: speed[0] }),
-          }
-        );
-        const data = await response.json();
+        const response = await fetch("/api/speech", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            text: segments[i].text,
+            voice: segments[i].voice,
+            speed: speed[0],
+            language: selectedLanguage,
+            ...(i === 0 ? { fullText: text } : { historyId }),
+          }),
+        });
+        if (!response.ok) {
+          const data = await response.json().catch(() => ({}));
+          throw new Error(data.error || "Failed to generate speech");
+        }
 
-        if (response.status === 401) throw new Error("Your session has expired. Please sign in again.");
-        if (response.status === 429) throw new Error(`Daily quota reached (${data.used}/${data.quota}). It resets at midnight UTC.`);
-        if (!response.ok || !data.audioContent) throw new Error(data.error || "Failed to generate speech");
-
-        done.push({ text: segments[i].text, bytes: base64ToBytes(data.audioContent) });
-        remaining = data.usage?.remaining;
+        done.push({ text: segments[i].text, bytes: new Uint8Array(await response.arrayBuffer()) });
+        remaining = Number(response.headers.get("X-Remaining"));
+        const id = response.headers.get("X-History-Id") ?? "";
+        saved = saved && Boolean(id);
+        historyId = historyId || id;
       }
     } catch (error) {
       console.error(error);
@@ -220,28 +222,11 @@ const Index = () => {
         setSrt(buildSrt(done.map((d, i) => ({ text: d.text, duration: durations[i] }))));
       }
 
-      const all = new Uint8Array(done.reduce((n, d) => n + d.bytes.length, 0));
-      done.reduce((offset, d) => (all.set(d.bytes, offset), offset + d.bytes.length), 0);
-      const base64 = bytesToBase64(all);
-      let saved = base64.length <= MAX_HISTORY_BASE64;
-      if (saved) {
-        const { error } = await supabase.from("tts_history").insert({
-          user_id: user!.id,
-          text_snippet: text.substring(0, 100) + (text.length > 100 ? "..." : ""),
-          full_text: text,
-          voice: selectedVoice,
-          speed: speed[0],
-          language: selectedLanguage,
-          audio_base64: base64,
-        });
-        saved = !error;
-      }
-
       refetchQuota();
       toast({
         title: "Speech generated!",
         description: saved
-          ? `Your audio is ready. ${remaining ?? 0} generations remaining today.`
+          ? `Your audio is ready. ${remaining} generations remaining today.`
           : "Your audio is ready. It is too large for history, so download it now.",
       });
     }

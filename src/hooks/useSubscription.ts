@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { api } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 
 interface SubscriptionInfo {
@@ -11,39 +11,24 @@ interface SubscriptionInfo {
 }
 
 export const useSubscription = () => {
-  const { user, session } = useAuth();
+  const { user } = useAuth();
   const [subscription, setSubscription] = useState<SubscriptionInfo | null>(null);
   const [loading, setLoading] = useState(true);
 
   const checkSubscription = useCallback(async () => {
-    if (!session?.access_token) {
+    if (!user) {
       setSubscription(null);
       setLoading(false);
       return;
     }
 
     try {
-      const response = await fetch(
-        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/check-subscription`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${session.access_token}`,
-          },
-        }
-      );
-
-      if (!response.ok) {
-        throw new Error("Failed to check subscription");
-      }
-
-      const data = await response.json();
+      const data = await api("/subscription");
       setSubscription({
         subscribed: data.subscribed,
         plan: data.plan,
         dailyQuota: data.dailyQuota,
-        productId: data.productId,
+        productId: null,
         subscriptionEnd: data.subscriptionEnd,
       });
     } catch (error) {
@@ -58,7 +43,7 @@ export const useSubscription = () => {
     } finally {
       setLoading(false);
     }
-  }, [session]);
+  }, [user?.id]);
 
   useEffect(() => {
     checkSubscription();

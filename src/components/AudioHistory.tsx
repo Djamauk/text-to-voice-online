@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { api } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
@@ -11,7 +11,6 @@ interface HistoryItem {
   voice: string;
   speed: number;
   language: string;
-  audio_base64: string;
   created_at: string;
 }
 
@@ -24,15 +23,7 @@ export const AudioHistory = () => {
   const fetchHistory = async () => {
     if (!user) return;
     try {
-      const { data, error } = await supabase
-        .from("tts_history")
-        .select("id, text_snippet, voice, speed, language, audio_base64, created_at")
-        .eq("user_id", user.id)
-        .order("created_at", { ascending: false })
-        .limit(20);
-
-      if (error) throw error;
-      setHistory((data as HistoryItem[]) || []);
+      setHistory(await api<HistoryItem[]>("/history"));
     } catch (err) {
       console.error("Failed to fetch history:", err);
     } finally {
@@ -44,38 +35,22 @@ export const AudioHistory = () => {
     fetchHistory();
   }, [user]);
 
+  const audioPath = (item: HistoryItem) => `/api/history/${item.id}/audio`;
+
   const handlePlay = (item: HistoryItem) => {
-    const byteCharacters = atob(item.audio_base64);
-    const byteNumbers = new Array(byteCharacters.length);
-    for (let i = 0; i < byteCharacters.length; i++) {
-      byteNumbers[i] = byteCharacters.charCodeAt(i);
-    }
-    const blob = new Blob([new Uint8Array(byteNumbers)], { type: "audio/mpeg" });
-    const url = URL.createObjectURL(blob);
-    const audio = new Audio(url);
-    audio.play();
-    audio.onended = () => URL.revokeObjectURL(url);
+    new Audio(audioPath(item)).play();
   };
 
   const handleDownload = (item: HistoryItem) => {
-    const byteCharacters = atob(item.audio_base64);
-    const byteNumbers = new Array(byteCharacters.length);
-    for (let i = 0; i < byteCharacters.length; i++) {
-      byteNumbers[i] = byteCharacters.charCodeAt(i);
-    }
-    const blob = new Blob([new Uint8Array(byteNumbers)], { type: "audio/mpeg" });
-    const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
-    a.href = url;
+    a.href = audioPath(item);
     a.download = `speech-${item.voice}-${Date.now()}.mp3`;
     a.click();
-    URL.revokeObjectURL(url);
   };
 
   const handleDelete = async (id: string) => {
     try {
-      const { error } = await supabase.from("tts_history").delete().eq("id", id);
-      if (error) throw error;
+      await api(`/history/${id}`, { method: "DELETE" });
       setHistory((prev) => prev.filter((h) => h.id !== id));
       toast({ title: "Deleted", description: "History entry removed." });
     } catch {

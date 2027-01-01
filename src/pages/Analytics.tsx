@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
+import { api } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSubscription } from "@/hooks/useSubscription";
 import { useQuota } from "@/hooks/useQuota";
@@ -44,17 +44,7 @@ const Analytics = () => {
       if (!user) return;
 
       try {
-        // Fetch all usage records for the user
-        const { data, error } = await supabase
-          .from("tts_usage")
-          .select("usage_date, generation_count, characters_used")
-          .eq("user_id", user.id)
-          .order("usage_date", { ascending: false })
-          .limit(30);
-
-        if (error) throw error;
-
-        const records = (data || []) as UsageRecord[];
+        const records = await api<UsageRecord[]>("/usage");
 
         // Calculate stats
         const totalGenerations = records.reduce((sum, r) => sum + r.generation_count, 0);

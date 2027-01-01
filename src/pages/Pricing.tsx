@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
+import { api } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSubscription } from "@/hooks/useSubscription";
 import { Check, Mic2, ArrowLeft, Loader2, Crown, Zap, Star } from "lucide-react";
@@ -58,14 +59,14 @@ const Pricing = () => {
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
   const { toast } = useToast();
   const navigate = useNavigate();
-  const { user, session } = useAuth();
+  const { user } = useAuth();
   const { subscription, loading: subLoading, refetchSubscription } = useSubscription();
 
   const handleSubscribe = async (planKey: string) => {
     const plan = PLANS[planKey as keyof typeof PLANS];
     if (!plan.priceId) return;
 
-    if (!session?.access_token) {
+    if (!user) {
       toast({
         title: "Sign in required",
         description: "Please sign in to subscribe to a plan.",
@@ -78,25 +79,9 @@ const Pricing = () => {
     setLoadingPlan(planKey);
 
     try {
-      const response = await fetch(
-        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/create-checkout`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${session.access_token}`,
-          },
-          body: JSON.stringify({ priceId: plan.priceId }),
-        }
-      );
+      const data = await api("/checkout", { body: { priceId: plan.priceId } });
 
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "Failed to create checkout session");
-      }
-
-      window.open(data.url, "_blank");
+      window.location.assign(data.url);
     } catch (error) {
       console.error("Checkout error:", error);
       toast({
@@ -110,29 +95,14 @@ const Pricing = () => {
   };
 
   const handleManageSubscription = async () => {
-    if (!session?.access_token) return;
+    if (!user) return;
 
     setLoadingPlan("manage");
 
     try {
-      const response = await fetch(
-        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/customer-portal`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${session.access_token}`,
-          },
-        }
-      );
+      const data = await api("/portal", { method: "POST" });
 
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "Failed to open billing portal");
-      }
-
-      window.open(data.url, "_blank");
+      window.location.assign(data.url);
     } catch (error) {
       console.error("Portal error:", error);
       toast({

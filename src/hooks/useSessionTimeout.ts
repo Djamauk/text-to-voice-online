@@ -1,5 +1,5 @@
 import { useEffect, useRef, useCallback } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { authClient } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
 
 const TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes
@@ -18,7 +18,7 @@ export const useSessionTimeout = (enabled: boolean = true) => {
       description: "You have been logged out due to inactivity.",
       variant: "destructive",
     });
-    await supabase.auth.signOut();
+    await authClient.signOut();
   }, [toast]);
 
   const showWarning = useCallback(() => {
