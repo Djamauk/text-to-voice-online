@@ -32,9 +32,15 @@ export async function planFor(userId: string) {
     return { plan: rows[0].plan as string, limit: LIMITS[rows[0].plan], since, renewsAt, trialEndsAt: null };
   }
   // The trial is one allowance for the whole account, so it counts all use ever.
-  const user = await pool.query('SELECT "createdAt" FROM "user" WHERE id = $1', [userId]);
+  // The first account to use a mailbox owns its trial.
+  await pool.query(
+    'INSERT INTO trial_emails (email_key, user_id) SELECT email_key(email), id FROM "user" WHERE id = $1 ON CONFLICT DO NOTHING',
+    [userId]);
+  const user = await pool.query(
+    `SELECT u."createdAt", t.user_id = u.id AS owns FROM "user" u
+     JOIN trial_emails t ON t.email_key = email_key(u.email) WHERE u.id = $1`, [userId]);
   const trialEndsAt = new Date(new Date(user.rows[0].createdAt).getTime() + TRIAL.days * 86_400_000);
-  const limit = trialEndsAt.getTime() > Date.now() ? TRIAL.characters : 0;
+  const limit = user.rows[0].owns && trialEndsAt.getTime() > Date.now() ? TRIAL.characters : 0;
   return { plan: "trial", limit, since: new Date(0), renewsAt: null, trialEndsAt };
 }
 
