@@ -22,7 +22,7 @@ const Auth = () => {
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
   const [showForgotPassword, setShowForgotPassword] = useState(false);
   
-  const { signIn, signUp, user, loading } = useAuth();
+  const { signIn, signUp, user, loading, emailEnabled } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
 
@@ -60,7 +60,9 @@ const Auth = () => {
         if (error) {
           toast({
             title: "Login Failed",
-            description: error.message,
+            description: error.message.includes("not verified")
+              ? "Confirm your email first. We've just sent you a new link."
+              : error.message,
             variant: "destructive",
           });
         } else {
@@ -87,7 +89,7 @@ const Auth = () => {
               variant: "destructive",
             });
           }
-        } else {
+        } else if (emailEnabled) {
           toast({
             title: "Check Your Email",
             description: "We've sent you a verification link. Please check your inbox to activate your account.",

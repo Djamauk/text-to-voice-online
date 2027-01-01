@@ -52,6 +52,8 @@ export const auth = betterAuth({
   ...(emailEnabled && {
     emailVerification: {
       sendOnSignUp: true,
+      // Older accounts were never confirmed, so signing in sends them the link.
+      sendOnSignIn: true,
       autoSignInAfterVerification: true,
       sendVerificationEmail: async ({ user, url }) =>
         sendEmail(user.email, "Confirm your email for Text2Voice", `Open this link to confirm your email:\n\n${url}`),
